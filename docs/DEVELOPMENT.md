@@ -58,6 +58,29 @@ powershell -ExecutionPolicy Bypass -File scripts\setup_xpu_env.ps1
 Never run `uv sync` inside the XPU environment: it would restore the CPU-only
 PyTorch build.
 
+## Logs and exit codes
+
+The training and comparison commands log to the console and append to
+`run.log` in `--output-dir`.
+
+| Flag | Effect |
+|---|---|
+| `--log-level` | `DEBUG`, `INFO` (default), `WARNING` or `ERROR` |
+| `--log-file PATH` | Write the log file somewhere else |
+| `--json-logs` | One JSON object per line, on the console and in the file |
+
+Records include `algorithm`, `seed`, `run_dir`, `episode`, `episode_id` and
+`step_index` where available. `step_index` is the last step that completed.
+
+| Exit code | Meaning | Error codes |
+|---|---|---|
+| 0 | Success | |
+| 2 | Usage | `E_USAGE` (argparse errors also exit 2, without a code) |
+| 3 | Configuration or checkpoint | `E_CONFIG_INVALID`, `E_CHECKPOINT_INCOMPATIBLE` |
+| 4 | Environment | `E_BRIDGE_TIMEOUT`, `E_BRIDGE_PROTOCOL`, `E_ENV_PROTOCOL`, `E_DEVICE_UNAVAILABLE` |
+| 5 | Training or other unexpected failure | `E_TRAINING` |
+| 6 | File or network I/O, including a missing checkpoint | `E_IO` |
+
 ## Parallel workers
 
 A worker is one Python client talking to one Unity instance (or one mock

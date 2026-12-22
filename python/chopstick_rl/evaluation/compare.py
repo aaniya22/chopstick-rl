@@ -10,20 +10,25 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
 from chopstick_rl.environment.chopstick_env import ChopstickEnv
+from chopstick_rl.errors import UsageError
 from chopstick_rl.evaluation.baselines import PIDBaseline
 from chopstick_rl.evaluation.metrics import load_episodes, summarize
+from chopstick_rl.utilities.logs import add_logging_arguments, cli_logging, log_failure
 from chopstick_rl.visualization.plots import (
     plot_catch_accuracy,
     plot_reward_curves,
     plot_success_rates,
     plot_summary,
 )
+
+logger = logging.getLogger("chopstick_rl.evaluation.compare")
 
 
 def run_pid_baseline(
@@ -47,6 +52,14 @@ def run_pid_baseline(
     try:
         baseline = PIDBaseline({"max_steps": int(max_steps)})
         return baseline.run_episodes(env, episodes=episodes, seed=seed)
+    except Exception as exc:
+        exc.log_context = {
+            "algorithm": "pid",
+            "seed": seed,
+            "episode_id": env.bridge.episode_id,
+            "step_index": env.bridge.step_index,
+        }
+        raise
     finally:
         env.close()
 
@@ -71,7 +84,7 @@ def compare_runs(
             pid_frame["run_id"] = "pid"
         episodes = pd.concat([episodes, pid_frame], ignore_index=True)
     if episodes.empty:
-        raise ValueError("comparison has no episodes")
+        raise UsageError("comparison has no episodes")
 
     summary = summarize(episodes)
     episodes_path = output / "comparison_episodes.csv"
@@ -146,31 +159,38 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="run the PID baseline against the mock bridge (smoke tests only)",
     )
+    add_logging_arguments(parser)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point."""
     args = build_parser().parse_args(argv)
-    pid_rows = None
-    if args.include_pid:
-        pid_rows = run_pid_baseline(
-            episodes=args.pid_episodes,
-            seed=args.pid_seed,
-            max_steps=args.pid_max_steps,
-            use_mock=args.pid_use_mock,
-            host=args.pid_host,
-            port=args.pid_port,
-        )
-    result = compare_runs(
-        args.runs,
-        args.output_dir,
-        pid_rows=pid_rows,
-        window=args.window,
-        curve_band=args.curve_band,
-    )
-    print(result["data"].to_string(index=False))
-    print(f"\nWrote comparison to {Path(args.output_dir).resolve()}")
+    with cli_logging(args):
+        try:
+            pid_rows = None
+            if args.include_pid:
+                pid_rows = run_pid_baseline(
+                    episodes=args.pid_episodes,
+                    seed=args.pid_seed,
+                    max_steps=args.pid_max_steps,
+                    use_mock=args.pid_use_mock,
+                    host=args.pid_host,
+                    port=args.pid_port,
+                )
+            result = compare_runs(
+                args.runs,
+                args.output_dir,
+                pid_rows=pid_rows,
+                window=args.window,
+                curve_band=args.curve_band,
+            )
+        except Exception as exc:  # noqa: BLE001 - mapped to an exit code
+            return log_failure(logger, exc, run_dir=str(Path(args.output_dir).resolve()))
+        # The table is command output, so it is left out of JSON-only streams.
+        if not args.json_logs:
+            print(result["data"].to_string(index=False), end="\n\n")
+        logger.info("Wrote comparison to %s", Path(args.output_dir).resolve())
     return 0
 
 

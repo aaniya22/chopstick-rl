@@ -9,6 +9,8 @@ from typing import Any
 import numpy as np
 import torch
 
+from chopstick_rl.errors import CheckpointError
+
 
 class BaseAgent(abc.ABC):
     """Every algorithm exposes the same three operations to the trainer.
@@ -171,12 +173,21 @@ class BaseAgent(abc.ABC):
 
     def load(self, path: str | Path) -> None:
         """Read a checkpoint and reject a mismatched algorithm."""
-        checkpoint = torch.load(path, map_location=self.device, weights_only=False)
-        algorithm = checkpoint.get("algorithm")
-        if algorithm not in (None, self.name):
-            raise ValueError(
-                f"checkpoint is for {algorithm!r}, but this agent is {self.name!r}"
-            )
-        self.load_networks_state(checkpoint["networks"])
-        self.total_steps = int(checkpoint.get("total_steps", 0))
-        self.episodes = int(checkpoint.get("episodes", 0))
+        try:
+            checkpoint = torch.load(path, map_location=self.device, weights_only=False)
+            algorithm = checkpoint.get("algorithm")
+            if algorithm not in (None, self.name):
+                raise CheckpointError(
+                    f"checkpoint is for {algorithm!r}, but this agent is {self.name!r}"
+                )
+            self.load_networks_state(checkpoint["networks"])
+            self.total_steps = int(checkpoint.get("total_steps", 0))
+            self.episodes = int(checkpoint.get("episodes", 0))
+        except (CheckpointError, OSError):
+            raise
+        except Exception as exc:
+            # A corrupt file or changed network shape surfaces as many types.
+            raise CheckpointError(
+                f"cannot load checkpoint {path}: {exc}. "
+                "Use the config that produced it, or train again without --resume."
+            ) from exc

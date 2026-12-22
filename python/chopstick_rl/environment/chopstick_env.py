@@ -16,6 +16,7 @@ from chopstick_rl.environment.unity_bridge import (
     BridgeConfig,
     UnityBridge,
 )
+from chopstick_rl.errors import EnvironmentProtocolError
 
 DISCRETE_ACTIONS = 3**ACTION_SIZE
 OBSERVATION_SANITY_LOW = -100.0
@@ -44,17 +45,7 @@ REQUIRED_INFO_KEYS: tuple[str, ...] = (
 )
 
 
-class EnvironmentProtocolError(RuntimeError):
-    """Raised when a bridge returns a malformed environment response."""
 
-    def __init__(self, field: str, expected: str, value: Any = None) -> None:
-        self.field = field
-        self.expected = expected
-        self.value = value
-        super().__init__(
-            f"invalid response field {field!r}: expected {expected}, "
-            f"got {value!r} ({type(value).__name__})"
-        )
 
 
 def _is_bool(value: Any) -> bool:

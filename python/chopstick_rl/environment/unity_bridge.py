@@ -12,6 +12,8 @@ import socket
 from dataclasses import dataclass
 from typing import Any
 
+from chopstick_rl.errors import BridgeProtocolError, BridgeTimeoutError
+
 OBSERVATION_SIZE = 36
 ACTION_SIZE = 8
 
@@ -24,14 +26,6 @@ class BridgeConfig:
     port: int = 55001
     timeout_seconds: float = 30.0
     max_datagram_bytes: int = 65535
-
-
-class BridgeTimeoutError(RuntimeError):
-    """Raised when Unity does not answer a request in time."""
-
-
-class BridgeProtocolError(RuntimeError):
-    """Raised when Unity returns a malformed response."""
 
 
 class UnityBridge:
@@ -82,7 +76,8 @@ class UnityBridge:
             # Windows reports an ICMP port-unreachable as ConnectionResetError.
             raise BridgeTimeoutError(
                 f"no Unity response from {self.remote} within "
-                f"{self.config.timeout_seconds}s"
+                f"{self.config.timeout_seconds}s; check that Unity is in Play mode and "
+                "that unity_host and unity_port match"
             ) from exc
         try:
             response = json.loads(raw.decode("utf-8"))

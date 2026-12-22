@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import logging
 import platform
 import subprocess
 import sys
@@ -40,6 +41,8 @@ from chopstick_rl.algorithms.trpo import TRPOAgent
 from chopstick_rl.environment.chopstick_env import ChopstickEnv
 from chopstick_rl.environment.mock_unity import MockUnityBridge
 from chopstick_rl.environment.unity_bridge import ACTION_SIZE
+from chopstick_rl.errors import ChopstickError, ConfigError, DeviceError, UsageError
+from chopstick_rl.utilities.logs import add_logging_arguments, cli_logging, log_failure
 
 AGENTS: dict[str, type[BaseAgent]] = {
     "dqn": DQNAgent,
@@ -52,6 +55,7 @@ AGENTS: dict[str, type[BaseAgent]] = {
 }
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "configs"
 REPO_ROOT = Path(__file__).resolve().parents[3]
+logger = logging.getLogger("chopstick_rl.training.train")
 
 
 def utc_now() -> str:
@@ -61,8 +65,13 @@ def utc_now() -> str:
 
 def load_config(path: str | Path) -> dict[str, Any]:
     """Layer an algorithm config over the shared base config."""
-    base = yaml.safe_load((CONFIG_DIR / "base.yaml").read_text(encoding="utf-8"))
-    override = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    try:
+        base = yaml.safe_load((CONFIG_DIR / "base.yaml").read_text(encoding="utf-8"))
+        override = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise ConfigError(f"cannot read config {path}: {exc}") from exc
+    if not isinstance(override, dict):
+        raise ConfigError(f"config {path} must be a YAML mapping")
     merged = deepcopy(base)
     for key, value in override.items():
         if isinstance(value, dict) and isinstance(merged.get(key), dict):
@@ -77,12 +86,12 @@ def make_agent(
 ) -> BaseAgent:
     """Instantiate the requested algorithm."""
     if name not in AGENTS:
-        raise ValueError(f"unknown algorithm: {name}; choose from {sorted(AGENTS)}")
+        raise ConfigError(f"unknown algorithm: {name}; choose from {sorted(AGENTS)}")
     selected = torch.device(device)
     if selected.type == "xpu" and not torch.xpu.is_available():
-        raise RuntimeError("--device xpu requested but torch.xpu.is_available() is False")
+        raise DeviceError("--device xpu requested but torch.xpu.is_available() is False")
     if selected.type == "cuda" and not torch.cuda.is_available():
-        raise RuntimeError("--device cuda requested but torch.cuda.is_available() is False")
+        raise DeviceError("--device cuda requested but torch.cuda.is_available() is False")
     return AGENTS[name](observation_dim, config.get("algorithm", {}), device=device)
 
 
@@ -110,7 +119,7 @@ def validate_agent_environment(
     expected = agent.action_space_type
     actual = env.control_mode
     if expected != "unspecified" and expected != actual:
-        raise ValueError(
+        raise ConfigError(
             f"{name} requires environment.control_mode: {expected}, "
             f"but the resolved config uses {actual!r}. "
             f"Add `environment:\\n  control_mode: {expected}` to its YAML config."
@@ -122,7 +131,7 @@ def validate_agent_environment(
         and environment_count is not None
         and int(action_count) != int(environment_count)
     ):
-        raise ValueError(
+        raise ConfigError(
             f"{name} is configured for {action_count} actions, but the "
             f"environment exposes {environment_count}"
         )
@@ -259,6 +268,16 @@ def evaluate_agent(
     return data, result
 
 
+def _bridge_position(env: ChopstickEnv | None) -> dict[str, int]:
+    """Episode and last completed step reported by the environment's bridge."""
+    bridge = getattr(env, "bridge", None)
+    return {
+        name: getattr(bridge, name)
+        for name in ("episode_id", "step_index")
+        if hasattr(bridge, name)
+    }
+
+
 def run(args: argparse.Namespace) -> dict[str, Any]:
     """Execute a training or evaluation run and write its artifacts."""
     started_at = utc_now()
@@ -268,7 +287,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     config["experiment"]["seed"] = int(args.seed)
     if args.max_steps is not None:
         if int(args.max_steps) <= 0:
-            raise ValueError("--max-steps must be positive")
+            raise UsageError("--max-steps must be positive")
         config.setdefault("algorithm", {})["max_steps"] = int(args.max_steps)
     max_steps = int(
         config.get("algorithm", {}).get("max_steps")
@@ -278,14 +297,14 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         args.episodes if args.episodes is not None else config["experiment"]["episodes"]
     )
     if episodes <= 0:
-        raise ValueError("--episodes must be positive")
+        raise UsageError("--episodes must be positive")
     checkpoint_every = int(
         args.checkpoint_every
         if args.checkpoint_every is not None
         else config["experiment"]["checkpoint_every_episodes"]
     )
     if checkpoint_every <= 0:
-        raise ValueError("--checkpoint-every must be positive")
+        raise UsageError("--checkpoint-every must be positive")
     config["experiment"]["checkpoint_every_episodes"] = checkpoint_every
 
     output = Path(args.output_dir)
@@ -296,16 +315,26 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         yaml.safe_dump(_json_safe(config), sort_keys=False), encoding="utf-8"
     )
 
+    context: dict[str, Any] = {
+        "algorithm": args.algorithm,
+        "seed": int(args.seed),
+        "run_dir": str(output.resolve()),
+    }
     env: ChopstickEnv | None = None
     writer: SummaryWriter | None = None
     try:
-        env = make_env(config, args.use_mock, max_steps=max_steps)
-        obs_shape = env.observation_space.shape
-        if obs_shape is None:
-            raise ValueError("observation space must define a fixed shape")
-        observation_dim = int(np.prod(obs_shape))
-        agent = make_agent(args.algorithm, observation_dim, config, args.device)
-        validate_agent_environment(args.algorithm, agent, env)
+        try:
+            env = make_env(config, args.use_mock, max_steps=max_steps)
+            obs_shape = env.observation_space.shape
+            if obs_shape is None:
+                raise ConfigError("observation space must define a fixed shape")
+            observation_dim = int(np.prod(obs_shape))
+            agent = make_agent(args.algorithm, observation_dim, config, args.device)
+            validate_agent_environment(args.algorithm, agent, env)
+        except ChopstickError:
+            raise
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ConfigError(f"invalid configuration: {exc!r}") from exc
 
         checkpoint_path = output / "checkpoints" / "latest.pt"
         if args.resume and not checkpoint_path.is_file():
@@ -343,6 +372,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             writer = SummaryWriter(log_dir=str(log_dir))
             for episode in range(episodes):
                 episode_seed = int(args.seed) + episode
+                context.update(episode=episode, seed=episode_seed)
                 stats = agent.run_episode(
                     env,
                     seed=episode_seed,
@@ -376,11 +406,19 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 )
                 if (episode + 1) % checkpoint_every == 0:
                     agent.save(checkpoint_path)
-                print(
-                    f"[{args.algorithm}] episode {episode + 1}/{episodes} "
-                    f"reward={stats['episode_reward']:.3f} "
-                    f"success={stats.get('catch_success', False)}",
-                    flush=True,
+                logger.info(
+                    "[%s] episode %d/%d reward=%.3f success=%s",
+                    args.algorithm,
+                    episode + 1,
+                    episodes,
+                    stats["episode_reward"],
+                    stats.get("catch_success", False),
+                    extra={
+                        **context,
+                        **_bridge_position(env),
+                        "reward": float(stats["episode_reward"]),
+                        "success": bool(stats.get("catch_success", False)),
+                    },
                 )
 
             data = pd.DataFrame(rows)
@@ -444,6 +482,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             json.dumps(_json_safe(metadata), indent=2), encoding="utf-8"
         )
         return summary
+    except Exception as exc:
+        exc.log_context = {**context, **_bridge_position(env)}
+        raise
     finally:
         if writer is not None:
             writer.close()
@@ -476,6 +517,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="use the local mock bridge for smoke tests (never for reported results)",
     )
+    add_logging_arguments(parser)
     return parser
 
 
@@ -489,7 +531,17 @@ def main(argv: list[str] | None = None) -> int:
         "chopstick_rl.training.train",
         *arguments,
     ]
-    run(args)
+    with cli_logging(args):
+        try:
+            run(args)
+        except Exception as exc:  # noqa: BLE001 - mapped to an exit code
+            return log_failure(
+                logger,
+                exc,
+                algorithm=args.algorithm,
+                seed=args.seed,
+                run_dir=str(Path(args.output_dir).resolve()),
+            )
     return 0
 
 
