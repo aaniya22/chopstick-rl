@@ -15,15 +15,25 @@ from pathlib import Path
 def main() -> None:
     """Import each path in a clean scene and emit a JSON name report."""
     args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
-    report: dict[str, list[str]] = {}
+    report: dict[str, dict[str, object]] = {}
     for raw in args:
         path = Path(raw)
         bpy.ops.object.select_all(action="SELECT")
         bpy.ops.object.delete(use_global=False)
         before = set(bpy.data.objects)
         bpy.ops.import_scene.fbx(filepath=str(path))
-        names = sorted(obj.name for obj in bpy.data.objects if obj not in before)
-        report[path.name] = names
+        bpy.context.view_layer.update()
+        report[path.name] = {
+            obj.name: {
+                "dimensions": [round(value, 3) for value in obj.dimensions],
+                "position": [round(value, 3) for value in obj.matrix_world.translation],
+                "materials": [
+                    slot.material.name if slot.material else None for slot in obj.material_slots
+                ],
+            }
+            for obj in bpy.data.objects
+            if obj not in before
+        }
     print("ASSET_REPORT_BEGIN")
     print(json.dumps(report))
     print("ASSET_REPORT_END")

@@ -1,0 +1,58 @@
+{
+  "blender_version": "4.5.10",
+  "build_options": {
+    "texture_seed": 42,
+    "fbx_axis_forward": "-Z",
+    "fbx_axis_up": "Y"
+  },
+  "sources": {
+    "blender/common.py": "794e31ccdbb693c898806a63d3e229d8cf6b5b89d78e7d6f70908f05085595e8",
+    "blender/rocket/build_rocket.py": "af0c6f23632b767d7c93fcc01a6befd6a1e3f442a93e1eca763e2d04fcebf8b8",
+    "blender/tower/build_tower.py": "8dbfa421ad7401ed77c75272bc8a7efa615f22b4cbaff8b3ba2c2ef1bd3fa526",
+    "blender/environment/build_environment.py": "9cc67f04aa2e107c37852ada66a3e2be91f5682a271277f1e3eca9c3752fc94e",
+    "blender/textures/generate_textures.py": "6674fde5e86daa510778135b897179f0ad2f217b29e1bc5ac9177a3a042ecd13"
+  },
+  "outputs": {
+    "blender/rocket/super_heavy.blend": "37331d59dcfc62d37aef1bc45ade9a8d9581ec1c7c7b22954411367bfd1b6f23",
+    "blender/tower/mechazilla.blend": "31a518234f145450b3486a23692fb6664baeece92eca119261e1acbf1af2aa3f",
+    "blender/environment/launch_site.blend": "c67748aa2df106216b5ca0cd914d187bcdbb05bf31b8fcede5d4bd614a020f50",
+    "unity/Chopstick/Assets/Models/Rocket/SuperHeavy.fbx": "0c45566bac42e0b49bd2b1af48511d2c929bf8f4305355d3ac18316388b95b78",
+    "unity/Chopstick/Assets/Models/Mechazilla/Mechazilla.fbx": "45830faeef557e799a4b6cbdbfa143a77aeb4d200dee5c28bc97a1dacfadf8b2",
+    "unity/Chopstick/Assets/Models/Environment/LaunchSite.fbx": "4d6200beb011710652f4e5a5a2eb76a3628214d2655bb1290901532c3d22fc43",
+    "unity/Chopstick/Assets/Textures/steel_albedo.png": "0da8b3505ed9da0d3321751336c8d0d6bf61a870b54d4839cda816a09bc6908a",
+    "unity/Chopstick/Assets/Textures/steel_normal.png": "02e92f2ae34471e144bb0edc25fd4a9182a2deb99e60a4613abfaef797456478",
+    "unity/Chopstick/Assets/Textures/steel_roughness.png": "965506838ba526e5912eafea4c979c6942a508e89d2b1663d9431f7f64588382",
+    "unity/Chopstick/Assets/Textures/engine_metal_albedo.png": "2fb0351b9c29bbf10df399d3430a0f81c2f320e58904c9b449e7fbc6c9c9b8ee",
+    "unity/Chopstick/Assets/Textures/concrete_albedo.png": "3184f9eb76978db7333a64037a48d6e58d95a5d6a66c94cafd9f4ad5458aa4c8",
+    "unity/Chopstick/Assets/Textures/concrete_normal.png": "323b2abda7d47c18d3b28b369abf823e618e3307554de1d2a57d64fdf0e83fe7",
+    "unity/Chopstick/Assets/Textures/concrete_roughness.png": "706d623878c6f1212a73d112f8a16b9c086eb6fbdf08dc1c49e2cbd1a77f31de",
+    "unity/Chopstick/Assets/Textures/sky_equirect.png": "83a65b8a18c4ec2b49e88c8650460767c00a00928880e1d1c4187b48cd27ba05"
+  },
+  "meta_guids": {
+    "unity/Chopstick/Assets/Models/Rocket/SuperHeavy.fbx": "63582e64af4eeb0479daaed9b4af1917",
+    "unity/Chopstick/Assets/Models/Mechazilla/Mechazilla.fbx": "217dfde1b138ba55a8be19f062ffe36f",
+    "unity/Chopstick/Assets/Models/Environment/LaunchSite.fbx": "ecf5a6ac278deb6faa9bbb0a0652b860",
+    "unity/Chopstick/Assets/Textures/steel_albedo.png": "3dc0d7eba553faff1a4fc1e66f920670",
+    "unity/Chopstick/Assets/Textures/steel_normal.png": "d56ad2157cc4ea7dfa5189e5318a1b85",
+    "unity/Chopstick/Assets/Textures/steel_roughness.png": "612f29467324ff1ca82045f5308c07a8",
+    "unity/Chopstick/Assets/Textures/engine_metal_albedo.png": "d7d71560ea3a6f8d49a658308c36d024",
+    "unity/Chopstick/Assets/Textures/concrete_albedo.png": "2cf813bc778ed79058c67a33ccc0e63d",
+    "unity/Chopstick/Assets/Textures/concrete_normal.png": "cf6c664975abeb27181377a7f6a5cd9d",
+    "unity/Chopstick/Assets/Textures/concrete_roughness.png": "e863f2b7eb754ccfe9a8cff3c20a8c40",
+    "unity/Chopstick/Assets/Textures/sky_equirect.png": "1644a3fcbf56cb2a2bc634a819d4973a"
+  },
+  "models": {
+    "SuperHeavy.fbx": {
+      "objects": 193,
+      "sha256": "02bc23baf2ae267f456e91d6afd575c7001f1b5f261d15cf8d339f99d9d41222"
+    },
+    "Mechazilla.fbx": {
+      "objects": 251,
+      "sha256": "2f9447fa19b3b879cb3a415864801bc6763788641f074f43216b76140a4655e0"
+    },
+    "LaunchSite.fbx": {
+      "objects": 53,
+      "sha256": "570679b1f4aaa631fc90b39698b9d31f6500797f60cd40531da4d1dc2bbbe503"
+    }
+  }
+}

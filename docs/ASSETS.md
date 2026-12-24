@@ -24,14 +24,16 @@ assemble both scenes from the FBX files.
 
 ## Rebuild commands
 
+Assets are pinned to Blender 4.5.10 LTS. Both scripts stop on any other version.
+
 ```powershell
-# From the repository root, with the Phase 1 environment active
+# From the repository root
 python\.venv\Scripts\python.exe scripts\build_assets.py `
-  --blender "$env:TEMP\chopstick-tools\blender-4.5.17-windows-x64\blender.exe"
+  --blender "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe"
 ```
 
-On Fedora/fish, pass the path to your Blender binary instead. The script also
-finds Blender via `CHOPSTICK_BLENDER` or `PATH`.
+On Linux and macOS, pass the path to your Blender binary. The scripts also find
+Blender through `CHOPSTICK_BLENDER` or `PATH`.
 
 Verification alone:
 
@@ -39,6 +41,28 @@ Verification alone:
 python/.venv/bin/python scripts/verify_assets.py
 ```
 
+After an intended asset change, rebuild with `--write-lock` and commit the
+sources, outputs and `blender/assets.lock.json` together. The flag is how you
+acknowledge that outputs changed.
+
+## Reproducibility
+
+`blender/assets.lock.json` records the Blender version, build options, source
+and output hashes, Unity `.meta` GUIDs and a fingerprint of each model.
+
+| Output | What a rebuild must match |
+|---|---|
+| PNG textures | Exact bytes |
+| FBX models | Object names, dimensions, positions and material slots |
+| `.blend` files | Not compared after a rebuild |
+
+Blender writes different `.blend` and `.fbx` bytes on every build, even with the
+same version. Their committed hashes still catch hand edits and missing files,
+but a rebuild cannot match them byte for byte. The model fingerprint does not
+cover individual vertices, UVs or material colors.
+
+CI has no Blender. Its tests compare the committed files with the lock, and
+`verify_assets.py` remains a required local check for asset changes.
 ## Model specifications
 
 All dimensions are metres; Blender is Z-up and FBX is exported with
