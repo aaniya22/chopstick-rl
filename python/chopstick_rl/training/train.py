@@ -17,7 +17,6 @@ import platform
 import subprocess
 import sys
 import time
-from copy import deepcopy
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -42,6 +41,7 @@ from chopstick_rl.environment.chopstick_env import ChopstickEnv
 from chopstick_rl.environment.mock_unity import MockUnityBridge
 from chopstick_rl.environment.unity_bridge import ACTION_SIZE
 from chopstick_rl.errors import ChopstickError, ConfigError, DeviceError, UsageError
+from chopstick_rl.training.config import load_config
 from chopstick_rl.utilities.logs import add_logging_arguments, cli_logging, log_failure
 
 AGENTS: dict[str, type[BaseAgent]] = {
@@ -53,7 +53,6 @@ AGENTS: dict[str, type[BaseAgent]] = {
     "pets": PETSAgent,
     "alphazero": AlphaZeroAgent,
 }
-CONFIG_DIR = Path(__file__).resolve().parents[2] / "configs"
 REPO_ROOT = Path(__file__).resolve().parents[3]
 logger = logging.getLogger("chopstick_rl.training.train")
 
@@ -61,25 +60,6 @@ logger = logging.getLogger("chopstick_rl.training.train")
 def utc_now() -> str:
     """Return an ISO-8601 UTC timestamp."""
     return datetime.now(UTC).isoformat()
-
-
-def load_config(path: str | Path) -> dict[str, Any]:
-    """Layer an algorithm config over the shared base config."""
-    try:
-        base = yaml.safe_load((CONFIG_DIR / "base.yaml").read_text(encoding="utf-8"))
-        override = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
-        raise ConfigError(f"cannot read config {path}: {exc}") from exc
-    if not isinstance(override, dict):
-        raise ConfigError(f"config {path} must be a YAML mapping")
-    merged = deepcopy(base)
-    for key, value in override.items():
-        if isinstance(value, dict) and isinstance(merged.get(key), dict):
-            merged[key].update(value)
-        else:
-            merged[key] = value
-    return merged
-
 
 def make_agent(
     name: str, observation_dim: int, config: dict[str, Any], device: str
@@ -283,7 +263,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     started_at = utc_now()
     started_clock = time.perf_counter()
     set_seed(int(args.seed))
-    config = load_config(args.config)
+    try:
+        config = load_config(args.config)
+    except (OSError, TypeError, ValueError, yaml.YAMLError) as exc:
+        raise ConfigError(f"cannot read config {args.config}: {exc}") from exc
     config["experiment"]["seed"] = int(args.seed)
     if args.max_steps is not None:
         if int(args.max_steps) <= 0:

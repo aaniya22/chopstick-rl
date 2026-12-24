@@ -1,22 +1,43 @@
-# CHOPSTICK
+<h1 align="center">CHOPSTICK</h1>
 
 <p align="center">
-  <img src="docs/assets/logo.png" alt="Two crossed chopsticks" width="240">
+  <img src="docs/assets/logo_banner_black.png" alt="Two crossed chopsticks" width="100%">
 </p>
 
-**Teaching rockets how to come home.**
+<p align="center"><strong>Teaching rockets how to come home.</strong></p>
 
-[![CI](https://github.com/darshi1337/chopstick-rl/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/darshi1337/chopstick-rl/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/darshi1337/chopstick-rl/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/darshi1337/chopstick-rl/actions/workflows/codeql.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
-[![Python 3.11 | 3.12](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg)](python/pyproject.toml)
+<p align="center">
+<a href="https://github.com/darshi1337/chopstick-rl/actions/workflows/ci.yml"><img src="https://github.com/darshi1337/chopstick-rl/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+<a href="https://github.com/darshi1337/chopstick-rl/actions/workflows/codeql.yml"><img src="https://github.com/darshi1337/chopstick-rl/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT%20No%20Claude-red.svg" alt="License: MIT No Claude"></a>
+<a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome"></a>
+<a href="python/pyproject.toml"><img src="https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg" alt="Python 3.11 | 3.12"></a>
+</p>
 
-[Contributing](CONTRIBUTING.md) | [Development](docs/DEVELOPMENT.md) | [Code of Conduct](CODE_OF_CONDUCT.md) | [Security](SECURITY.md) | [Support](SUPPORT.md) | [License](LICENSE)
+<p align="center">
+<a href="CONTRIBUTING.md">Contributing</a> |
+<a href="docs/DEVELOPMENT.md">Development</a> |
+<a href="CODE_OF_CONDUCT.md">Code of Conduct</a> |
+<a href="SECURITY.md">Security</a> |
+<a href="SUPPORT.md">Support</a> |
+<a href="LICENSE">License</a>
+</p>
 
-A Gymnasium environment for landing a SpaceX Super Heavy-class booster on a
-Mechazilla-style catch tower. The physics run in Unity 6; the agent can be
-anything that speaks the Gymnasium API.
+<p align="center">
+An open Unity 6 and Gymnasium environment for training your own RL agents to
+catch a SpaceX Super Heavy-class booster with Mechazilla-style arms. Bring your
+own algorithm, or use the included PyTorch reference learners.
+</p>
+
+<p align="center">
+  <img src="docs/assets/unity_landing.gif" alt="Unity booster catch animation" width="320">
+</p>
+
+<p align="center">
+  Last 15 seconds of a real Unity catch. The scripted hand controller pilots
+  this clip. PPO starts from cloned demonstrations and then optimizes the live
+  reward in Unity.
+</p>
 
 ## Why CHOPSTICK
 
@@ -30,6 +51,65 @@ anything that speaks the Gymnasium API.
   agent before connecting the editor.
 - **Reproducible experiments.** A common trainer, multi-seed runs, a PID
   baseline, metrics and comparison plots.
+
+## Train your own RL agent
+
+You do not need to modify the bundled learners. The public `chopstick` package
+exposes standard Gymnasium spaces and the five-value `step()` API, so a custom
+PyTorch policy, Stable-Baselines3, CleanRL, or your own training loop can use the
+same environment.
+
+### Quickstart
+
+1. Install the locked Python environment from the repository root:
+
+   ```bash
+   uv sync --project python
+   ```
+
+2. Open `unity/Chopstick` in Unity **6000.3.29f1**, open `Training.unity`, and
+   enter **Play mode**. The bridge listens on UDP `55002` by default. For a
+   remote Unity machine, set `environment.unity_host` and
+   `environment.unity_port` in your local config.
+
+3. Connect your agent. This is an integration skeleton; replace `agent.act()` and
+   `agent.update()` with your own policy and learner:
+
+   <!-- docs-test: illustrative -->
+   ```python
+   import chopstick
+
+   env = chopstick.make(
+       "SuperHeavyCatch-v0",
+       use_unity=True,
+       config={
+           "environment": {
+               "unity_host": "127.0.0.1",
+               "unity_port": 55002,
+           }
+       },
+   )
+   try:
+       observation, info = env.reset(seed=42)
+       for _ in range(1000):
+           action = agent.act(observation)
+           next_observation, reward, terminated, truncated, info = env.step(action)
+           agent.update(
+               observation, action, reward, next_observation,
+               terminated, truncated, info,
+           )
+           observation = next_observation
+           if terminated or truncated:
+               observation, info = env.reset()
+   finally:
+       env.close()
+   ```
+
+Use `use_unity=False` only for fast mock smoke tests. It exercises the API and
+training loop, but it is not the authoritative Unity physics backend. See the
+[API guide](docs/API.md), [environment contract](docs/ENVIRONMENT.md), and
+[custom-agent example](python/examples/custom_agent.py) for the complete
+contract.
 
 ## Environment at a glance
 
@@ -55,8 +135,9 @@ anything that speaks the Gymnasium API.
 
 ## Documentation
 
-- **Use the environment:** [API guide](docs/API.md),
-  [environment contract](docs/ENVIRONMENT.md).
+- **Train your own agent:** [quickstart](#train-your-own-rl-agent),
+  [API guide](docs/API.md), [environment contract](docs/ENVIRONMENT.md), and
+  [Python examples](python/examples/README.md).
 - **Understand the design:** [architecture](docs/ARCHITECTURE.md),
   [physics](docs/PHYSICS.md), [RL algorithms](docs/RL_ALGORITHMS.md).
 - **Run experiments:** [experiments guide](docs/EXPERIMENTS.md),
@@ -73,25 +154,27 @@ anything that speaks the Gymnasium API.
 |---|---|
 | Foundation and tooling | Complete |
 | Blender assets | Implemented; Unity re-import pending |
-| Physics and manual control | Implemented; pre-grid-fin Unity run verified |
-| Catching arms and validation | Implemented; scene wiring verified |
-| Python environment and bridge | Implemented; live 36-float round-trip pending |
-| Seven RL algorithms | Implemented; mock-validated |
-| Experiments and comparison | Implemented; no Unity results claimed |
+| Physics and manual control | Implemented; see the physics and Unity validation guides |
+| Catching arms and validation | Implemented; colliders, dwell and fixed-joint latch verified |
+| Python environment and bridge | Implemented; live 36-float round-trip and arm commands verified |
+| External agent interface | Implemented; Gymnasium API and custom UDP bridge |
+| Seven RL algorithms | Implemented; reference learners included |
+| Experiments and comparison | Implemented; published Unity benchmarks tracked separately |
 
 Short version:
 
 - Python checks, mock training, all seven algorithm CLIs and the comparison
   pipeline pass.
-- The pre-grid-fin Unity build compiled, built both scenes and completed a live
-  UDP reset plus five steps.
-- The grid-fin build still needs its Unity compile, asset re-import and live
-  36-float/8-action round-trip.
-- The full physics acceptance matrix (hover, fuel burn, manual catch) is still
-  pending.
-- Mock runs are smoke tests, not benchmarks. No Unity training result is claimed
-  (see the [results and claims policy](docs/RESULTS.md) and
-  [results index](docs/results/index.yaml)).
+- The Unity 6 project compiles and completes a live UDP reset plus steps,
+  including explicit arm open/close commands.
+- A scripted play-mode acceptance run validated arm travel, catch dwell and the
+  fixed-joint latch.
+- The full physics acceptance matrix (hover, fuel burn, manual catch) and a
+  published multi-seed Unity benchmark are still pending.
+- Mock runs are smoke tests, not benchmarks. No Unity training result is claimed;
+  local Unity runs are not automatically published results. See the
+  [results and claims policy](docs/RESULTS.md) and
+  [results index](docs/results/index.yaml).
 
 ## Contributing
 
@@ -111,7 +194,7 @@ Super Heavy-class booster, not a reproduction of SpaceX's flight model.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT with a No-Claude clause. See [LICENSE](LICENSE).
 
 ## Contributors
 

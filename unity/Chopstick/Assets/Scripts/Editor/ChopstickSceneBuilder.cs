@@ -53,6 +53,7 @@ namespace Chopstick.Editor
             ApplyMaterials(tower);
             ApplyMaterials(rocket);
             AddStaticColliders(site);
+            AddTowerColliders(tower);
 
             SetupLighting(visualization);
             SetupCameras(visualization, tower);
@@ -120,13 +121,37 @@ namespace Chopstick.Editor
             Material engine = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/M_EngineMetal.mat");
             Material concrete = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/M_Concrete.mat");
             Material pad = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/M_ContactPad.mat");
+            Material panel = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/M_FacilityPanel.mat");
+            Material tank = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/M_TankWhite.mat");
+            Material trunk = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/M_TreeTrunk.mat");
+            Material foliage = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/M_CoastalFoliage.mat");
 
             foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
             {
                 string name = renderer.gameObject.name;
                 Material chosen = steel;
 
-                if (name.Contains("Engine") || name.Contains("Gimbal"))
+                if (name.Contains("BackgroundTree") && name.Contains("Canopy"))
+                {
+                    chosen = foliage;
+                }
+                else if (name.Contains("BackgroundTree") && name.Contains("Trunk"))
+                {
+                    chosen = trunk;
+                }
+                else if (name.Contains("BackgroundTank"))
+                {
+                    chosen = tank;
+                }
+                else if (name.Contains("BackgroundBuilding") && name.Contains("Panel"))
+                {
+                    chosen = panel;
+                }
+                else if (name.Contains("BackgroundBuilding") && !name.Contains("Roof"))
+                {
+                    chosen = concrete;
+                }
+                else if (name.Contains("Engine") || name.Contains("Gimbal"))
                 {
                     chosen = engine;
                 }
@@ -162,6 +187,32 @@ namespace Chopstick.Editor
                     collider.sharedMesh = filter.sharedMesh;
                 }
             }
+        }
+
+        private static void AddTowerColliders(GameObject tower)
+        {
+            foreach (MeshFilter filter in tower.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (IsArmPart(filter.transform) || filter.sharedMesh == null ||
+                    filter.gameObject.GetComponent<Collider>() != null)
+                {
+                    continue;
+                }
+                MeshCollider collider = filter.gameObject.AddComponent<MeshCollider>();
+                collider.sharedMesh = filter.sharedMesh;
+            }
+        }
+
+        private static bool IsArmPart(Transform transform)
+        {
+            for (Transform current = transform; current != null; current = current.parent)
+            {
+                if (current.name.StartsWith("ChopstickArm_"))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static void SetupLighting(bool visualization)

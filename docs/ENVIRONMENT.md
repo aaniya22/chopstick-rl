@@ -5,6 +5,18 @@ Every algorithm uses this exact contract; differences in action granularity are
 documented in [RL_ALGORITHMS.md](RL_ALGORITHMS.md#2-action-space-differences).
 The public entry point and custom-agent guide are in [API.md](API.md).
 
+## Using the environment with your own agent
+
+Create the environment with `use_unity=True` for real training and connect to
+the Unity editor running `Training.unity` in Play mode. The default bridge is
+UDP `127.0.0.1:55002`; override `environment.unity_host` or
+`environment.unity_port` for a remote editor. Use `use_unity=False` only for
+fast mock smoke tests.
+
+Your agent receives a 36-float observation and returns either eight continuous
+controls or one discrete grid index. It can also pass `arm_closed=True` or
+`False` to `step()` for explicit arm control. No bundled algorithm is required.
+
 ## Gymnasium-style API
 
 ```python
@@ -50,16 +62,16 @@ config and are shared by every algorithm. The vector order is fixed.
 
 | # | Observation | Description | Normalization |
 |---|---|---|---|
-| 0-2 | Rocket position | Position relative to tower, $(x,y,z)$ | divide by configured position scale |
-| 3-5 | Linear velocity | $(v_x,v_y,v_z)$ | divide by velocity scale |
+| 0-2 | Rocket position | World-frame position, $(x,y,z)$ | divide by configured position scale |
+| 3-5 | Linear velocity | World-frame velocity, $(v_x,v_y,v_z)$ | divide by velocity scale |
 | 6-9 | Orientation | Quaternion $(x,y,z,w)$, normalized | unit norm |
 | 10-12 | Angular velocity | $(\omega_x,\omega_y,\omega_z)$ | divide by angular scale |
 | 13 | Fuel remaining | $m_p / m_{p,0}$ | $[0,1]$ |
 | 14-16 | Target position | Catching region $(x,y,z)$ | divide by position scale |
 | 17-19 | Relative position | $p_{\text{rocket}} - p_{\text{target}}$ | divide by position scale |
-| 20-22 | Relative velocity | $v_{\text{rocket}} - v_{\text{target}}$ | divide by velocity scale |
+| 20-22 | Linear velocity (duplicate) | The same world-frame velocity as indices 3-5 | divide by velocity scale |
 | 23-26 | Target orientation | Desired quaternion | unit norm |
-| 27-29 | Arm state | Arm angles / open-closed state | divide by configured limits |
+| 27-29 | Arm state | Positive/negative normalized arm angles and positive-arm engagement flag | normalized by the configured arm limits |
 | 30-32 | Wind | Wind vector | divide by max wind speed |
 | 33 | Grid-fin pitch pair | Normalized deflection of the $\pm X$ pair | $[-1,1]$ |
 | 34 | Grid-fin yaw pair | Normalized deflection of the $\pm Z$ pair | $[-1,1]$ |
@@ -93,8 +105,10 @@ learner updates. Specifically:
 - On both `reset()` and `step()`, `info` must be a mapping containing all 16
   documented keys (`observation_version == 2`, boolean `catch_success`, string
   `termination_reason`, and finite real values for `position_error`,
-  `relative_velocity`, `orientation_error`, `fuel_used`, the eight reward
-  components, and `episode_reward`). Extra keys are preserved.
+  `relative_velocity`, `orientation_error`, `fuel_used`, the eight required
+  reward components, and `episode_reward`). Three extra reward components
+  (`reward_descent`, `reward_lateral_velocity`, `reward_action`) complete the
+  Unity breakdown. Extra keys are preserved.
 - Failed validation never overwrites `get_observation()`.
 
 ## Action space
@@ -118,31 +132,55 @@ the eight physical control values in both cases. Continuous actions with a
 non-finite value or a channel outside its documented range are rejected before
 a packet is sent; discrete actions must be integer indices in `[0, 6561)`.
 
-Keyboard manual control maps directly onto the same eight controls so that a human
-can test episodes and perform a catch without any RL agent. Mapping:
+The catch arms have an optional auxiliary command, separate from those eight
+channels. Pass `arm_closed=True` or `False` to `env.step(action, arm_closed=...)`
+(or `UnityBridge.step`) to explicitly close or open them for that physics step.
+Omit it to use proximity-based automatic control. This lets a custom RL controller
+operate the arms without invalidating existing eight-channel policies or
+checkpoints:
+
+<!-- docs-test: illustrative -->
+```python
+observation, reward, terminated, truncated, info = env.step(action, arm_closed=True)
+```
+
+Keyboard manual control maps directly onto the same eight rocket controls so that
+a human can test episodes and perform a catch without any RL agent. Mapping:
 W/S throttle, A/D gimbal X, Q/E gimbal Z, I/K RCS pitch, J/L RCS yaw,
-U/O RCS roll, Z/C grid-fin pitch, V/B grid-fin yaw.
-`ChopstickSimulation` attaches this controller by default; the bridge replaces
-it through `SetControlSource(IControlSource)`.
+U/O RCS roll, Z/C grid-fin pitch, V/B grid-fin yaw. **N** closes the arms and
+**M** opens them. `ChopstickSimulation` attaches this controller by default; the
+bridge replaces the rocket control source through `SetControlSource(IControlSource)`.
 
 ## Reward function (implemented in Unity and mirrored by the mock)
 
-Let $d_t=\lVert \mathbf p_t-\mathbf p_{\text{target}}\rVert$,
-$\mathbf p_t^{xy}$ the horizontal position, $\theta_t$ the angle between the
-booster's up-axis and the target up-axis, and $\Delta f_t$ the fuel consumed
-this step. The per-step reward is:
+Let $d_t=\lVert \mathbf p_t-\mathbf p_{\text{target}}\rVert$ be the distance from
+the catch-pin midpoint to the target, $h_t$ the pin height above the arms,
+$\theta_t$ the tilt in radians, and $\Delta f_t$ the fuel consumed this step.
+Let $n_t=\max(0,1-d_t/150)$. The proximity factor is
+$q_t=1+20n_t$ for horizontal error and $1+40n_t$ for speed. The desired
+descent speed is $v^{\text{des}}_y=-\min(45,\sqrt{8h_t})$ above 6 m and
+$-\min(1.2,0.5h_t)$ below it. The per-step reward (before multiplying by
+`rewardScale = 0.01`) is:
 
 $$
 \begin{aligned}
-r_t = {} & w_p \frac{d_{t-1}-d_t}{s_p} \\
-        &- w_h \frac{\lVert \mathbf p_t^{xy}-\mathbf p_{\text{target}}^{xy}\rVert}{s_p}
-        - w_o \bigl(1-\cos\theta_t\bigr)
-        - w_v \frac{\lVert \mathbf v_t-\mathbf v_{\text{target}}\rVert}{s_v} \\
-        &- w_\omega \frac{\lVert \boldsymbol\omega_t\rVert}{s_\omega}
-        - w_f \Delta f_t
-        - w_{\text{time}}
+r_t = {} & 500 \frac{d_{t-1}-d_t}{100} \\
+        &- 10 \frac{\lVert \mathbf p_t^{xy}-\mathbf p_{\text{target}}^{xy}\rVert}{100} q_t
+        - 20 \theta_t
+        - 0.05 \frac{\lVert \mathbf v_t\rVert}{100} (1+40n_t) \\
+        &- 100 \frac{\lVert \boldsymbol\omega_t\rVert}{5}
+        - 0.0001 \Delta f_t
+        - 5
+        - 2 \min\!\left(\left(\frac{\max(0,v^{\text{des}}_y-v_{y,t})}{20}\right)^2, 16\right) \\
+        &- 2 \frac{|v_{x,t}-v^{\text{des}}_x|+|v_{z,t}-v^{\text{des}}_z|}{10}
 \end{aligned}
 $$
+
+where $v^{\text{des}}_x=\operatorname{clip}(0.08(18-p_{x,t}),-10,10)$ and
+$v^{\text{des}}_z=\operatorname{clip}(0.08(-p_{z,t}),-10,10)$. The descent
+penalty is one-sided: it only charges descent faster than the braking curve,
+so the initial high-altitude state is not heavily penalized. Progress is
+potential-based; the time penalty removes the slow-descent plateau.
 
 Terminal contributions:
 
@@ -172,15 +210,23 @@ cumulative `info["episode_reward"]` semantics.
 
 ## Termination and truncation
 
-`terminated=True` on: valid catch, crash, unsafe contact, out-of-bounds,
-or loss of control beyond a configurable threshold.
-`truncated=True` when `max_episode_steps` is reached.
+In the Unity bridge, `terminated=True` on a valid catch, unsafe tower contact,
+or a detected crash. `truncated=True` when `max_episode_steps` is reached without
+a terminal event. Terminal events win on the limit step, so `terminated` and
+`truncated` are never both true. The mock additionally uses its reference
+ground-impact rule for crash detection;
+agents should rely on `terminated`, `truncated`, and `info["termination_reason"]`
+rather than assuming a particular failure mechanism.
 
 `info` includes `catch_success`, `position_error`, `relative_velocity`,
 `orientation_error`, `fuel_used`, `termination_reason`, `episode_reward` and the
 reward breakdown (`reward_progress`, `reward_alignment`, `reward_orientation`,
 `reward_velocity`, `reward_angular`, `reward_fuel`, `reward_time`,
-`reward_terminal`).
+`reward_descent`, `reward_lateral_velocity`, `reward_action`,
+`reward_terminal`). All reported reward components are already multiplied by
+`rewardScale` (the terminal component also includes its scaled terminal
+reward), so they sum to the returned scalar `reward`. Do not apply another
+Unity reward scale in your agent unless you intentionally want a second scaling.
 `position_error`, `relative_velocity` and `orientation_error` are reported from
 the **live state on every step**; catch-only validator results replace them on
 success. This keeps comparison metrics meaningful for failed episodes too.
@@ -188,8 +234,13 @@ success. This keeps comparison metrics meaningful for failed episodes too.
 Phase 4 implements the validator in `Scripts/Catching/CatchValidator.cs`. It
 checks arm-tip/hardpoint distance, vertical and horizontal alignment, tilt,
 relative and angular velocity, arm engagement, a dwell time and the absence of
-unsafe tower contact. All conditions must hold; a tower touch alone sets
-`unsafe_contact` and a failure reason, never `catch_success=True`. Arm state and
+unsafe tower contact. Alignment tolerances are 2.8 m tip distance, 2.0 m
+vertical and 2.0 m horizontal (`CatchConfig.asset`); safety limits remain
+6° tilt, 4 m/s catch speed and 12°/s angular rate. All conditions must hold; a tower touch alone sets
+`unsafe_contact` and a failure reason, never `catch_success=True`. The arm meshes
+and catch pins have physics colliders; intended arm/pin contact is distinguished
+from unintended tower contact. After the dwell requirement passes, a fixed joint
+latches the booster to the arm until `ResetCatch()` releases it. Arm state and
 engagement flags are exposed through `GetArmState()` for the observation vector.
 
 ## Episode statistics
@@ -215,8 +266,8 @@ mock server speaking the same JSON protocol as `ChopstickBridge.cs` and verifies
 reset, step, timeout handling, stale episode/step rejection, finite observations,
 the Gymnasium wrapper, reward-component sums, arm-state signs and discrete
 action mapping. `scripts/check_bridge.py` performs a reset plus five steps
-against a live Unity editor. A Unity-Editor-in-the-loop run is still required
-before reporting real results.
+against a live Unity editor. Live bridge smoke checks are separate from the
+multi-seed benchmark evidence required by [RESULTS.md](RESULTS.md).
 
 1. Reset returns the documented observation shape and finite values.
 2. A zero action produces the documented gravity response.

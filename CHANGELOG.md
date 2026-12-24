@@ -12,6 +12,9 @@ All notable changes to CHOPSTICK are recorded here. The format follows
 - Add public chopstick API and Gymnasium registration ([a97ca00](https://github.com/darshi1337/chopstick-rl/commit/a97ca00dee613b37ca09708d65d3f1862f3ca2ef))
 - Complete training, evaluation and bridge audit ([da6c7e1](https://github.com/darshi1337/chopstick-rl/commit/da6c7e1ffdc23d8d4d7cc89073f22c1d004e11fb))
 - Add collision-free multi-worker orchestration (#37) ([51ef66a](https://github.com/darshi1337/chopstick-rl/commit/51ef66aff364cb4eab469dbc912f0ae429c53989))
+- Shape descent and alignment, and widen catch tolerances ([392ce5c](https://github.com/darshi1337/chopstick-rl/commit/392ce5ccfe230e21767a38cecf5a101ce9da1e79))
+- Add scaled actions, warm-start checkpoint, and BC regularizer ([ac82c3f](https://github.com/darshi1337/chopstick-rl/commit/ac82c3feb0d7f696f63cad76f1e38d8196c77324))
+- Add distant buildings and coastal scenery ([b1e9fc5](https://github.com/darshi1337/chopstick-rl/commit/b1e9fc534fc5495fc6a70be228027fb012a258e4))
 
 ### Fixed
 
@@ -20,6 +23,9 @@ All notable changes to CHOPSTICK are recorded here. The format follows
 - Resolve 3 pre-existing mypy errors in chopstick_rl (#51) (#52) ([dab1df3](https://github.com/darshi1337/chopstick-rl/commit/dab1df35ad817c9e8918cd8179904a735bd11f4e))
 - Harden ChopstickEnv response validation (#50) ([2311b97](https://github.com/darshi1337/chopstick-rl/commit/2311b97d6bef6c2c5e4880cf2aeb0994e1a7c0fc))
 - Frame booster, step physics manually, and move bridge port ([959661d](https://github.com/darshi1337/chopstick-rl/commit/959661d871411b5084ca7813e53da78c7008d023))
+- Use repo-relative init_checkpoint path ([da7f963](https://github.com/darshi1337/chopstick-rl/commit/da7f9630b6f3d5e1cc427183041e332c4f90b31d))
+- Align environment contracts and Gymnasium behavior ([1ce5f61](https://github.com/darshi1337/chopstick-rl/commit/1ce5f61de386f1d0f03109c98fb0588144f40694))
+- Validate configs and verify wheel installs ([9006645](https://github.com/darshi1337/chopstick-rl/commit/9006645862854b82f6bdd71e2bc1e91f60e06f12))
 
 ### Security
 
