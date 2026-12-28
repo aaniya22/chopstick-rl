@@ -60,3 +60,6 @@ Assets/
 
 Do not add primitive-only placeholder models and call them finished assets.
 Real modelling begins in Phase 2 with Blender source files under `blender/`.
+## Startup checks
+
+The scene is validated when it starts. See the [scene contract](../../docs/ENVIRONMENT.md#scene-contract). EditMode tests are in `Assets/Tests/Editor` (Window > General > Test Runner).

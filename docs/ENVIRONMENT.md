@@ -277,3 +277,17 @@ multi-seed benchmark evidence required by [RESULTS.md](RESULTS.md).
 6. Success is only possible through the catch validator; touching the tower
    elsewhere never yields `catch_success=True`.
 7. A seeded reset reproduces the same initial observation and wind.
+## Scene contract
+
+`ChopstickSceneBuilder` creates scenes that meet these requirements. `ChopstickSimulation` checks them in `Awake`.
+
+- Fixed Timestep (Project Settings > Time) is 0.01 s.
+- There is exactly one active `ChopstickSimulation` and one active `ChopstickBridge`. The builder puts both on `Chopstick Simulation`.
+- A rocket root exists: the `SuperHeavy` object, a root object with `Rocket` or `SuperHeavy` in its name, or a root containing `Rocket_Barrel`.
+- The arm pivots, arm tips and catch pins named in `CatchConfig` exist.
+- The rocket root and catch targets are on the `Default` layer.
+- A `Rigidbody` already on the rocket root is not kinematic. A `Collider` already on it is enabled and not a trigger. Both are added at startup if missing.
+- `maxWindSpeed`, `positionScale`, `velocityScale`, `angularScale` and `dynamicPressureScale` are positive and finite.
+- `maxEpisodeSteps` is positive and `targetCenter` is finite.
+
+If a check fails, each problem is logged as an error, the simulation is disabled and the bridge does not start. A missing `RocketPhysicsConfig`, `CatchConfig` or `EpisodeConfig` is replaced with defaults and logged as a warning.

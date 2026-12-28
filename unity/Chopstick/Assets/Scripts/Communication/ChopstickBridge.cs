@@ -59,9 +59,19 @@ namespace Chopstick.Communication
                 return;
             }
 
+            if (simulation.Rocket == null)
+            {
+                Debug.LogError("[Chopstick] '" + name +
+                    "' bridge not started: the simulation failed to initialise", this);
+                enabled = false;
+                return;
+            }
+
             if (episodeConfig == null)
             {
                 episodeConfig = ScriptableObject.CreateInstance<EpisodeConfig>();
+                Debug.LogWarning("[Chopstick] '" + name +
+                    "' has no EpisodeConfig; using defaults", this);
             }
 
             simulation.EnableManualStepping();

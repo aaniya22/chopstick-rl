@@ -2,8 +2,10 @@
 // owns the wind field and routes the active control source into the rocket.
 // The RL bridge (Phase 5) replaces the control source via SetControlSource().
 
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using Chopstick.Communication;
 using Chopstick.Control;
 using Chopstick.Physics;
 using Chopstick.Catching;
@@ -33,6 +35,19 @@ namespace Chopstick.Environment
             if (config == null)
             {
                 config = ScriptableObject.CreateInstance<RocketPhysicsConfig>();
+                Debug.LogWarning("[Chopstick] '" + name +
+                    "' has no RocketPhysicsConfig; using defaults", this);
+            }
+            if (catchConfig == null)
+            {
+                catchConfig = ScriptableObject.CreateInstance<CatchConfig>();
+                Debug.LogWarning("[Chopstick] '" + name +
+                    "' has no CatchConfig; using defaults", this);
+            }
+            if (!ValidateConfiguration())
+            {
+                enabled = false;
+                return;
             }
 
             wind = gameObject.AddComponent<WindEnvironment>();
@@ -69,10 +84,6 @@ namespace Chopstick.Environment
             }
             exhaust.Configure(config, rocket, body);
 
-            if (catchConfig == null)
-            {
-                catchConfig = ScriptableObject.CreateInstance<CatchConfig>();
-            }
             validator = gameObject.GetComponent<CatchValidator>();
             if (validator == null)
             {
@@ -84,6 +95,41 @@ namespace Chopstick.Environment
             manual = gameObject.AddComponent<ManualKeyboardController>();
             controlSource = manual;
             ResetEpisode();
+        }
+
+        private bool ValidateConfiguration()
+        {
+            List<string> errors = SceneValidator.CheckTimestep(Time.fixedDeltaTime);
+            errors.AddRange(SceneValidator.CheckPhysicsConfig(config));
+            errors.AddRange(SceneValidator.CheckCatchConfig(catchConfig));
+            errors.AddRange(SceneValidator.CheckScene(catchConfig));
+            ChopstickBridge bridge = FindFirstObjectByType<ChopstickBridge>();
+            if (bridge != null && bridge.episodeConfig != null)
+            {
+                errors.AddRange(SceneValidator.CheckEpisodeConfig(bridge.episodeConfig));
+            }
+            foreach (string error in errors)
+            {
+                Debug.LogError("[Chopstick] invalid configuration: " + error, this);
+            }
+            return errors.Count == 0;
+        }
+
+        private void OnValidate()
+        {
+            List<string> errors = SceneValidator.CheckTimestep(Time.fixedDeltaTime);
+            if (config != null)
+            {
+                errors.AddRange(SceneValidator.CheckPhysicsConfig(config));
+            }
+            if (catchConfig != null)
+            {
+                errors.AddRange(SceneValidator.CheckCatchConfig(catchConfig));
+            }
+            foreach (string error in errors)
+            {
+                Debug.LogWarning("[Chopstick] invalid configuration: " + error, this);
+            }
         }
 
         private void FixedUpdate()
@@ -208,7 +254,7 @@ namespace Chopstick.Environment
             return false;
         }
 
-        private static GameObject FindRocketRoot()
+        public static GameObject FindRocketRoot()
         {
             GameObject named = GameObject.Find("SuperHeavy");
             if (named != null)
@@ -231,8 +277,7 @@ namespace Chopstick.Environment
                 }
             }
 
-            throw new MissingReferenceException(
-                "[Chopstick] no rocket root found; open a scene built by ChopstickSceneBuilder");
+            return null;
         }
     }
 }
