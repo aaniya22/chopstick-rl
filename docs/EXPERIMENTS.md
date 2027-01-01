@@ -99,7 +99,12 @@ Keep the seed range clear of your held-out evaluation block.
 | `<run>/sweep_run.json` | The grid and this run's entry, written even if training fails |
 | `<run>/train.log` | Trainer output |
 
-A failed run does not stop the sweep; the command exits 1 at the end. Statistics
+A failed run does not stop the sweep; the command exits 1 at the end. This covers
+a trainer that exits with an error, one that cannot be launched, and one that runs
+longer than `--run-timeout` seconds (default 86400, 24 hours), which is killed.
+Raise the limit if your runs are longer. The reason for a timeout or launch error
+is in the `error` field of the manifests and `sweep_runs.csv`; for other failures
+see `train.log`. Ctrl-C still stops the whole sweep. Statistics
 in `sweep_summary.csv` cover completed runs only, so read them together with
 `failed_runs`. Nothing is ranked or dropped. When passing runs to the comparison
 CLI, pass one configuration at a time: it groups by algorithm, so mixed

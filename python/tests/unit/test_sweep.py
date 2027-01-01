@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 
 import pandas as pd
 import pytest
@@ -97,3 +99,57 @@ def test_failed_runs_are_retained(tmp_path, monkeypatch):
     )
     assert metadata["config_hash"] == completed["config_hash"]
     assert metadata["seed"] == completed["seed"] == 1002
+
+
+def _statuses_and_errors(output):
+    manifest = json.loads((output / sweep.MANIFEST_FILE).read_text(encoding="utf-8"))
+    return [(run["status"], run.get("error")) for run in manifest["runs"]]
+
+
+def test_exception_in_one_run_does_not_stop_the_sweep(tmp_path, monkeypatch):
+    train = sweep._train
+
+    def raise_first(plan, entry):
+        if entry["config_index"] == 0:
+            raise RuntimeError("boom")
+        return train(plan, entry)
+
+    monkeypatch.setattr(sweep, "_train", raise_first)
+    output = tmp_path / "sweep"
+
+    assert sweep.main(_arguments(tmp_path)) == 1
+
+    assert _statuses_and_errors(output) == [
+        ("failed", "RuntimeError: boom"),
+        ("completed", None),
+    ]
+    runs = pd.read_csv(output / "sweep_runs.csv")
+    assert runs["error"].tolist()[0] == "RuntimeError: boom"
+    assert pd.read_csv(output / "sweep_summary.csv")["failed_runs"].tolist() == [1, 0]
+
+
+def test_hung_run_is_killed_and_the_sweep_continues(tmp_path, monkeypatch):
+    run = subprocess.run
+
+    def hang_first(command, **kwargs):
+        if any("config000" in part for part in command):
+            assert kwargs["timeout"] == 300
+            hung = [sys.executable, "-c", "import time; time.sleep(600)"]
+            return run(hung, **{**kwargs, "timeout": 0.5})
+        return run(command, **kwargs)
+
+    monkeypatch.setattr(sweep.subprocess, "run", hang_first)
+    output = tmp_path / "sweep"
+
+    assert sweep.main(_arguments(tmp_path, extra=["--run-timeout", "300"])) == 1
+
+    assert _statuses_and_errors(output) == [
+        ("failed", "timed out after 300 s"),
+        ("completed", None),
+    ]
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "nan", "inf"])
+def test_invalid_run_timeout_is_rejected(tmp_path, value):
+    with pytest.raises(ValueError, match="run-timeout"):
+        _plan(tmp_path, extra=[f"--run-timeout={value}"])

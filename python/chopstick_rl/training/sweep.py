@@ -11,7 +11,8 @@ The grid is YAML with lists of values for algorithm hyperparameters::
       gamma: [0.99, 0.999]
 
 Every run is planned and validated before the first one starts. Runs execute one
-after another, each in its own process, and failed runs stay in the results.
+after another, each in its own process with a time limit, and failed runs stay in
+the results.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import math
 import subprocess
 import sys
 from copy import deepcopy
@@ -42,6 +44,7 @@ from chopstick_rl.training.train import (
 from chopstick_rl.utilities.artifacts import atomic_write, resolve_root
 
 MANIFEST_FILE = "sweep_manifest.json"
+DEFAULT_RUN_TIMEOUT = 24 * 60 * 60.0
 
 
 def load_grid(path: str | Path, algorithm: str) -> dict[str, list[Any]]:
@@ -82,6 +85,8 @@ def plan_sweep(args: argparse.Namespace) -> dict[str, Any]:
     episodes = int(base["experiment"]["episodes"])
     if args.replicates <= 0:
         raise ValueError("--replicates must be positive")
+    if not (math.isfinite(args.run_timeout) and args.run_timeout > 0):
+        raise ValueError("--run-timeout must be a positive number of seconds")
 
     points: list[dict[str, Any]] = []
     configs: list[dict[str, Any]] = []
@@ -146,6 +151,7 @@ def plan_sweep(args: argparse.Namespace) -> dict[str, Any]:
         "episodes_per_run": episodes,
         "use_mock": bool(args.use_mock),
         "device": args.device,
+        "run_timeout_seconds": args.run_timeout,
         "output_dir": str(output),
         "runs": runs,
     }
@@ -187,8 +193,13 @@ def _train(plan: dict[str, Any], entry: dict[str, Any]) -> int:
     if plan["use_mock"]:
         command.append("--use-mock")
     with (directory / "train.log").open("x", encoding="utf-8") as log:
+        # On timeout, run() kills the trainer before raising TimeoutExpired.
         finished = subprocess.run(
-            command, check=False, stdout=log, stderr=subprocess.STDOUT
+            command,
+            check=False,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            timeout=plan["run_timeout_seconds"],
         )
     return finished.returncode
 
@@ -203,6 +214,7 @@ def write_results(plan: dict[str, Any]) -> None:
             for key in ("run", "config_index", "replicate", "seed", "status", "config_hash")
         }
         row.update({key: json.dumps(value) for key, value in entry["parameters"].items()})
+        row["error"] = entry.get("error", "")
         if entry["status"] == "completed":
             summary_path = Path(entry["output_dir"]) / "summary.json"
             summary = json.loads(summary_path.read_text(encoding="utf-8"))
@@ -247,12 +259,20 @@ def run_sweep(plan: dict[str, Any]) -> int:
         for entry in plan["runs"]:
             entry["status"] = "running"
             _write_json(output / MANIFEST_FILE, plan)
-            code = _train(plan, entry)
+            try:
+                code = _train(plan, entry)
+            except subprocess.TimeoutExpired:
+                code = None
+                entry["error"] = f"timed out after {plan['run_timeout_seconds']:g} s"
+            except Exception as error:  # noqa: BLE001 - one run must not end the sweep
+                code = None
+                entry["error"] = f"{type(error).__name__}: {error}"
             entry["status"] = "completed" if code == 0 else "failed"
             entry["exit_code"] = code
             _write_run_manifest(plan, entry)
             _write_json(output / MANIFEST_FILE, plan)
-            print(f"{entry['run']}: {entry['status']}", flush=True)
+            reason = f" ({entry['error']})" if "error" in entry else ""
+            print(f"{entry['run']}: {entry['status']}{reason}", flush=True)
     finally:
         for entry in plan["runs"]:
             if entry["status"] == "running":
@@ -276,6 +296,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--replicates", type=int, default=1, help="seeds per configuration")
     parser.add_argument("--episodes", type=int, default=None)
     parser.add_argument("--max-steps", type=int, default=None)
+    parser.add_argument(
+        "--run-timeout",
+        type=float,
+        default=DEFAULT_RUN_TIMEOUT,
+        help="seconds before a run is killed and marked failed (default: 24 h)",
+    )
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--use-mock", action="store_true", help="smoke tests only")
     parser.add_argument(
