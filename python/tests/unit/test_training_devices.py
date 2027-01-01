@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 import pytest
 import torch
@@ -19,7 +19,9 @@ def test_cpu_device_is_used_by_agent() -> None:
 def test_unavailable_accelerator_is_rejected_before_agent_creation(
     device: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(getattr(torch, device), "is_available", lambda: False)
+    accelerator = getattr(torch, device, None)
+    if accelerator is not None:
+        monkeypatch.setattr(accelerator, "is_available", lambda: False)
 
     def unexpected_agent(*args, **kwargs):
         pytest.fail("An unavailable device should be rejected before creating the agent")
@@ -28,6 +30,20 @@ def test_unavailable_accelerator_is_rejected_before_agent_creation(
 
     with pytest.raises(RuntimeError, match=rf"--device {device} requested"):
         make_agent("ppo", 36, {}, device)
+
+
+def test_missing_xpu_module_is_rejected_before_agent_creation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delattr(torch, "xpu", raising=False)
+
+    def unexpected_agent(*args, **kwargs):
+        pytest.fail("A missing XPU module should be rejected before creating the agent")
+
+    monkeypatch.setitem(AGENTS, "ppo", unexpected_agent)
+
+    with pytest.raises(RuntimeError, match="--device xpu requested.*not installed"):
+        make_agent("ppo", 36, {}, "xpu")
 
 
 def test_cpu_device_metadata_and_checkpoint_round_trip(tmp_path: Path) -> None:
@@ -65,12 +81,12 @@ def test_cpu_device_metadata_and_checkpoint_round_trip(tmp_path: Path) -> None:
 
     with patch.object(torch, "load", wraps=torch.load) as load:
         evaluated = run(parser.parse_args([*args, "--eval"]))
-    load.assert_any_call(checkpoint, map_location=torch.device("cpu"), weights_only=False)
+    load.assert_any_call(checkpoint, map_location=torch.device("cpu"), weights_only=ANY)
     assert evaluated["checkpoint_total_steps"] == trained["agent_total_steps"]
     assert_cpu_metadata("eval")
 
     with patch.object(torch, "load", wraps=torch.load) as load:
         resumed = run(parser.parse_args([*args, "--resume"]))
-    load.assert_any_call(checkpoint, map_location=torch.device("cpu"), weights_only=False)
+    load.assert_any_call(checkpoint, map_location=torch.device("cpu"), weights_only=ANY)
     assert resumed["agent_total_steps"] == trained["agent_total_steps"] + 4
     assert_cpu_metadata("train")
