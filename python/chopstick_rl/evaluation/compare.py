@@ -18,11 +18,22 @@ import pandas as pd
 from chopstick_rl.environment.chopstick_env import ChopstickEnv
 from chopstick_rl.evaluation.baselines import PIDBaseline
 from chopstick_rl.evaluation.metrics import load_episodes, summarize
+from chopstick_rl.utilities.artifacts import atomic_write, check_artifact_paths
 from chopstick_rl.visualization.plots import (
     plot_catch_accuracy,
     plot_reward_curves,
     plot_success_rates,
     plot_summary,
+)
+
+COMPARISON_FILES = (
+    "comparison_episodes.csv",
+    "comparison_summary.csv",
+    "comparison_summary.json",
+    "reward_vs_steps.png",
+    "success_vs_steps.png",
+    "catch_accuracy.png",
+    "algorithm_summary.png",
 )
 
 
@@ -61,7 +72,7 @@ def compare_runs(
 ) -> dict[str, Any]:
     """Load runs, aggregate statistics and write every comparison artifact."""
     runs = [Path(path).resolve() for path in run_paths]
-    output = Path(output_dir)
+    output = check_artifact_paths(output_dir, files=COMPARISON_FILES)
     output.mkdir(parents=True, exist_ok=True)
 
     episodes = load_episodes(runs)
@@ -76,8 +87,10 @@ def compare_runs(
     summary = summarize(episodes)
     episodes_path = output / "comparison_episodes.csv"
     summary_path = output / "comparison_summary.csv"
-    episodes.to_csv(episodes_path, index=False)
-    summary.to_csv(summary_path, index=False)
+    with atomic_write(episodes_path) as temporary:
+        episodes.to_csv(temporary, index=False)
+    with atomic_write(summary_path) as temporary:
+        summary.to_csv(temporary, index=False)
 
     plot_paths = {
         "reward": plot_reward_curves(episodes, output, band=curve_band),
@@ -102,7 +115,8 @@ def compare_runs(
         "plots": {name: str(path) for name, path in plot_paths.items()},
     }
     report_path = output / "comparison_summary.json"
-    report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    with atomic_write(report_path) as temporary:
+        temporary.write_text(json.dumps(report, indent=2), encoding="utf-8")
     return {
         "episodes": episodes_path,
         "summary": summary_path,

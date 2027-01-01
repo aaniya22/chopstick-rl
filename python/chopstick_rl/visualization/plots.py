@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from chopstick_rl.evaluation.metrics import learning_curve_stats, success_by_step
+from chopstick_rl.utilities.artifacts import atomic_write
 
 _BAND_LABELS: dict[str, str] = {
     "std": "mean ± 1 std",
@@ -23,7 +24,8 @@ _BAND_LABELS: dict[str, str] = {
 def _save(figure: plt.Figure, path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     figure.tight_layout()
-    figure.savefig(path, dpi=150)
+    with atomic_write(path) as temporary:
+        figure.savefig(temporary, dpi=150, format="png")
     plt.close(figure)
     return path
 
