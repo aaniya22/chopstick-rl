@@ -213,7 +213,7 @@ class ChopstickEnv(gym.Env):
         if isinstance(self.action_space, gym.spaces.Discrete):
             if not isinstance(action, (int, np.integer)):
                 raise TypeError("discrete control requires an integer action index")
-            physical = decode_discrete_action(int(action))
+            physical = decode_discrete_action(action)
         else:
             physical = np.asarray(action, dtype=np.float32)
             if physical.shape != (ACTION_SIZE,):
