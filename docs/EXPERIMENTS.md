@@ -67,6 +67,46 @@ and `load_config("configs/ppo.yaml")` also resolves them from the package when
 the current directory does not contain that path. Machine-specific
 `local*.yaml` files are never included in the wheel.
 
+## Hyperparameter sweeps
+
+The sweep runner expands an explicit grid over one algorithm config and runs the
+trainer once per point, one process at a time. From `python/`:
+
+```bash
+printf 'algorithm:\n  learning_rate: [0.0003, 0.001]\n  gamma: [0.99, 0.999]\n' > /tmp/grid.yaml
+python -m chopstick_rl.training.sweep \
+  --algorithm reinforce --config configs/reinforce.yaml --grid /tmp/grid.yaml \
+  --replicates 3 --output-dir ../experiments/results/reinforce_sweep --dry-run
+```
+
+`--dry-run` prints every run with its seed block, resolved config, config hash
+and output directory, and writes nothing. Remove it to train. Before the first
+run starts, the whole grid is checked: only hyperparameters the algorithm reads
+may be swept, duplicate configurations are rejected, and `--output-dir` must be
+new or empty.
+
+Each run owns `episodes` consecutive seeds starting at `--base-seed` (default
+1000), so no two runs share a training seed. This also means configurations are
+not compared on identical seeds: use a sweep to choose candidates, then follow
+the [benchmark protocol](BENCHMARK_PROTOCOL.md) for any comparison you report.
+Keep the seed range clear of your held-out evaluation block.
+
+| File | Contents |
+|---|---|
+| `sweep_manifest.json` | Grid and every planned run with its status |
+| `sweep_runs.csv` | One row per run, including failed ones |
+| `sweep_summary.csv` | One row per configuration, with planned, completed and failed counts |
+| `<run>/sweep_run.json` | The grid and this run's entry, written even if training fails |
+| `<run>/train.log` | Trainer output |
+
+A failed run does not stop the sweep; the command exits 1 at the end. Statistics
+in `sweep_summary.csv` cover completed runs only, so read them together with
+`failed_runs`. Nothing is ranked or dropped. When passing runs to the comparison
+CLI, pass one configuration at a time: it groups by algorithm, so mixed
+configurations would be averaged as if they were seeds. Sweep rows are training
+episodes, and with `--use-mock` they are `smoke` evidence under the
+[results policy](RESULTS.md).
+
 ## Multi-worker runs
 
 Parallel workers use consecutive UDP ports and distinct seeds. Generate and
