@@ -74,6 +74,16 @@ The explicit CPU PyTorch version keeps the clean environment small and avoids
 CUDA packages. The wheel contains public configs only; local remote configs are
 never packaged.
 
+## Training device selection
+
+The training CLI defaults to `--device cpu`. Selecting `--device cuda` or
+`--device xpu` on a machine where PyTorch cannot use that accelerator stops the
+run with an error before training. There is no automatic fallback. Use
+`--device cpu` or install a PyTorch build that supports your accelerator.
+The same option controls where checkpoints are loaded for `--eval` and
+`--resume`. Check `device_requested` and `device_resolved` in
+`run_metadata.json` to verify the device for a completed run.
+
 ## Remote Unity and Intel XPU
 
 Unity runs on its own machine; Python reaches it over UDP. Set
