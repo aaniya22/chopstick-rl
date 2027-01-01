@@ -65,6 +65,7 @@ namespace Chopstick.Physics
             config = physicsConfig;
             wind = windField;
             fuel = config.propellantMass;
+            body = GetComponent<Rigidbody>();
             body.useGravity = false; // gravity is applied explicitly from config
             body.linearDamping = 0f;
             body.angularDamping = config.angularDamping;

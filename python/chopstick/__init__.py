@@ -23,6 +23,7 @@ from chopstick_rl import __version__
 from chopstick_rl.environment import ChopstickEnv, EnvironmentProtocolError
 from chopstick_rl.environment.registration import ENV_ID, register_environments
 
+from chopstick import rewards, spaces, wrappers
 from chopstick.make import make
 
 register_environments()
@@ -34,4 +35,7 @@ __all__ = [
     "__version__",
     "make",
     "register_environments",
+    "rewards",
+    "spaces",
+    "wrappers",
 ]

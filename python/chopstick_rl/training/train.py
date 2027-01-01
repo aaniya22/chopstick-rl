@@ -66,8 +66,12 @@ def make_agent(
     if name not in AGENTS:
         raise ValueError(f"unknown algorithm: {name}; choose from {sorted(AGENTS)}")
     selected = torch.device(device)
-    if selected.type == "xpu" and not torch.xpu.is_available():
-        raise RuntimeError("--device xpu requested but torch.xpu.is_available() is False")
+    if selected.type == "xpu":
+        xpu = getattr(torch, "xpu", None)
+        if xpu is None:
+            raise RuntimeError("--device xpu requested but PyTorch XPU support is not installed")
+        if not xpu.is_available():
+            raise RuntimeError("--device xpu requested but torch.xpu.is_available() is False")
     if selected.type == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("--device cuda requested but torch.cuda.is_available() is False")
     return AGENTS[name](observation_dim, config.get("algorithm", {}), device=device)

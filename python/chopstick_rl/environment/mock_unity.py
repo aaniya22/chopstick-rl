@@ -17,6 +17,7 @@ import numpy as np
 from chopstick_rl.environment.unity_bridge import (
     ACTION_SIZE,
     EXPECTED_OBSERVATION_VERSION,
+    _finite_float,
 )
 from chopstick_rl.utilities.reference_catch import (
     ArmState,
@@ -297,9 +298,16 @@ class MockUnityBridge:
 class MockUnityServer:
     """UDP server that speaks the bridge protocol using MockUnityBridge."""
 
-    def __init__(self, port: int, bridge: MockUnityBridge | None = None) -> None:
+    def __init__(
+        self,
+        port: int,
+        bridge: MockUnityBridge | None = None,
+        *,
+        max_datagram_bytes: int = 65535,
+    ) -> None:
         self.port = port
         self.bridge = bridge or MockUnityBridge()
+        self.max_datagram_bytes = max_datagram_bytes
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.socket.bind(("127.0.0.1", port))
         self.socket.settimeout(0.2)
@@ -311,29 +319,76 @@ class MockUnityServer:
         self.running.set()
         self.thread.start()
 
+    def _parse_request(self, raw: bytes) -> tuple[bool, int, list[float], bool | None]:
+        """Validate raw UDP payload and return normalized bridge arguments."""
+        if len(raw) > self.max_datagram_bytes:
+            raise ValueError(
+                f"oversized datagram: {len(raw)} bytes exceeds limit {self.max_datagram_bytes}"
+            )
+        request = json.loads(raw.decode("utf-8"))
+        if not isinstance(request, dict):
+            raise TypeError(f"request must be a JSON object, got {type(request).__name__}")
+        reset = request["reset"]
+        if not isinstance(reset, bool):
+            raise TypeError("reset must be a bool")
+        seed = request["seed"]
+        if isinstance(seed, bool) or not isinstance(seed, int):
+            raise TypeError("seed must be an int")
+        episode_id = request["episode_id"]
+        if isinstance(episode_id, bool) or not isinstance(episode_id, int):
+            raise TypeError("episode_id must be an int")
+        step_index = request["step_index"]
+        if isinstance(step_index, bool) or not isinstance(step_index, int):
+            raise TypeError("step_index must be an int")
+        expected_episode_id = self.bridge.episode_id + (1 if reset else 0)
+        expected_step_index = 0 if reset else self.bridge.step_index
+        if episode_id != expected_episode_id or step_index != expected_step_index:
+            raise ValueError(
+                f"stale or duplicate request: got episode_id={episode_id}, "
+                f"step_index={step_index}; expected episode_id={expected_episode_id}, "
+                f"step_index={expected_step_index}"
+            )
+        raw_action = request["action"]
+        if not isinstance(raw_action, list) or len(raw_action) != ACTION_SIZE:
+            raise ValueError(f"action must be a list of {ACTION_SIZE} numbers")
+        action: list[float] = []
+        for value in raw_action:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise TypeError("action elements must be finite numbers")
+            converted = _finite_float(value)
+            if converted is None:
+                raise ValueError("action elements must be finite numbers")
+            action.append(converted)
+        has_arm_command = request.get("has_arm_command", False)
+        if not isinstance(has_arm_command, bool):
+            raise TypeError("has_arm_command must be a bool")
+        arm_closed: bool | None = None
+        if has_arm_command:
+            raw_arm_closed = request["arm_closed"]
+            if not isinstance(raw_arm_closed, bool):
+                raise TypeError("arm_closed must be a bool")
+            arm_closed = raw_arm_closed
+        return reset, seed, action, arm_closed
+
     def _serve(self) -> None:
+        recv_size = min(self.max_datagram_bytes + 1, 65535)
         while self.running.is_set():
             try:
-                raw, address = self.socket.recvfrom(65535)
+                raw, address = self.socket.recvfrom(recv_size)
             except TimeoutError:
                 continue
             except OSError:
                 break
             try:
-                request = json.loads(raw.decode("utf-8"))
-                arm_closed = (
-                    bool(request["arm_closed"])
-                    if request.get("has_arm_command", False)
-                    else None
-                )
+                reset, seed, action, arm_closed = self._parse_request(raw)
                 response = self.bridge.exchange(
-                    reset=bool(request["reset"]),
-                    seed=int(request["seed"]),
-                    action=[float(value) for value in request["action"]],
+                    reset=reset,
+                    seed=seed,
+                    action=action,
                     arm_closed=arm_closed,
                 )
-            except (KeyError, ValueError, TypeError) as exc:
-                response = {"error": str(exc)}
+            except (KeyError, ValueError, TypeError, OverflowError) as exc:
+                response = {"error": str(exc)[:200]}
             self.socket.sendto(
                 json.dumps(response, separators=(",", ":")).encode("utf-8"), address
             )

@@ -130,7 +130,20 @@ If you changed Blender assets, also run:
 python/.venv/bin/python scripts/verify_assets.py
 ```
 
-If you changed the bridge or C# simulation, open Unity, enter Play mode with
+If you changed C# scripts or Unity scenes, run the batchmode compile and test
+check locally (see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#unity-batchmode-runner-and-ci-setup)):
+
+```bash
+./scripts/check_unity.sh
+```
+
+On Windows PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\check_unity.ps1
+```
+
+If you changed the bridge or C# simulation, also open Unity, enter Play mode with
 `Training.unity`, and run the live bridge check in a second terminal:
 
 ```bash
@@ -146,14 +159,17 @@ CI runs on Ubuntu with Python 3.12.14:
 
 - `ruff check .`
 - the full `pytest` suite, including the mock UDP bridge integration tests
-- the C# structural check
+- the C# structural preflight (`scripts/check_csharp_syntax.py` — fast delimiter check, not a compiler)
 - the Python foundation check
 - a workflow syntax check
 - CodeQL, dependency review and a secret scan
 
-CI **does not** run Unity or Blender. Hosted runners have no Unity license and
-no Blender install. If your change touches C#, scenes or assets, run those
-checks locally and say what you ran in the PR text.
+Hosted `ubuntu-latest` runners have no Unity license and no Blender install.
+The `unity` compile-and-test job in `ci.yml` runs on a licensed `self-hosted`
+runner when `UNITY_RUNNER_ENABLED=true` is configured, and is skipped otherwise.
+If your change touches C#, scenes or assets, run `scripts/check_unity.ps1` /
+`scripts/check_unity.sh` (and `verify_assets.py` for Blender) locally and say
+what you ran in the PR text.
 
 A maintainer merges only after the checks pass. On your first PR, CI may wait
 for a maintainer to approve the run. A workflow that stays at "pending" is

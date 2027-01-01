@@ -15,6 +15,7 @@ from typing import Any
 
 import chopstick
 import numpy as np
+from chopstick.wrappers import ClipContinuousAction, EpisodeMetricsWrapper
 
 
 class RandomAgent:
@@ -61,7 +62,9 @@ class RandomAgent:
 
 def main() -> int:
     """Train the random agent for a short mock episode and print the result."""
-    env = chopstick.make("SuperHeavyCatch-v0", use_unity=False)
+    env = EpisodeMetricsWrapper(
+        ClipContinuousAction(chopstick.make("SuperHeavyCatch-v0", use_unity=False))
+    )
     try:
         agent = RandomAgent(env.observation_space, env.action_space, seed=7)
         result = agent.train(env, total_timesteps=200, seed=7)

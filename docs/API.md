@@ -320,6 +320,58 @@ A minimal trainable interface is shown in
 reference agents use a richer internal interface because their update rules
 differ; the environment never imports an agent.
 
+## Convenience modules
+
+Three public convenience modules are available under `chopstick` for external
+agents without importing `chopstick_rl` internals:
+
+- `chopstick.spaces` — constructors for the 36-float observation space
+  (`make_observation_space()`), continuous/discrete action spaces
+  (`make_action_space()`), and discrete action decoding
+  (`decode_discrete_action()`).
+- `chopstick.rewards` — documented reward component keys
+  (`REQUIRED_REWARD_KEYS`, `EXTRA_REWARD_KEYS`, `ALL_REWARD_KEYS`) and helpers
+  (`extract_reward_breakdown()`, `sum_reward_components()`,
+  `compute_weighted_reward()`).
+- `chopstick.wrappers` — Gymnasium wrappers tailored to the CHOPSTICK contract:
+  `ClipContinuousAction`, `WeightedRewardWrapper`, and `EpisodeMetricsWrapper`.
+
+```python
+import chopstick
+from chopstick.rewards import extract_reward_breakdown
+from chopstick.spaces import make_action_space, make_observation_space
+from chopstick.wrappers import ClipContinuousAction, EpisodeMetricsWrapper
+
+obs_space = make_observation_space()
+act_space = make_action_space("continuous")
+env = EpisodeMetricsWrapper(
+    ClipContinuousAction(chopstick.make("SuperHeavyCatch-v0", use_unity=False))
+)
+try:
+    observation, info = env.reset(seed=0)
+    assert obs_space.contains(observation)
+    observation, reward, terminated, truncated, info = env.step(
+        act_space.sample()
+    )
+    breakdown = extract_reward_breakdown(info)
+    assert len(breakdown) >= 8
+finally:
+    env.close()
+```
+
+### Ownership, versioning, and deprecation
+
+- **Ownership:** `chopstick.spaces`, `chopstick.rewards`, and
+  `chopstick.wrappers` are owned by the public `chopstick` facade and versioned
+  alongside `chopstick.__version__`.
+- **API versioning:** Each module exposes `API_VERSION` (currently `2`, matching
+  `info["observation_version"]` for the 36-float contract).
+- **Compatibility and deprecation:** Existing exports, signatures, space
+  geometries, and reward keys are frozen within `API_VERSION = 2`. Additive
+  helpers may be added in minor releases. Breaking changes, renames, or
+  removals will emit a `DeprecationWarning` for at least one minor release and
+  increment `API_VERSION`.
+
 ## Mock vs Unity
 
 | Mode | Physics | Use |
@@ -335,8 +387,6 @@ collision detail. Never present mock numbers as benchmark results.
 - No RGB frames or Python camera feed; rendering is owned by the Unity window.
 - No per-episode difficulty/initial-condition options yet.
 - Observation layout is fixed; configurable observation functions are later work.
-- No `chopstick/wrappers/`, `chopstick/rewards/` or `chopstick/spaces/` modules
-  yet; those are planned with the developer-experience phase.
 - The mock backend does not reproduce every Unity collision detail.
 - Published multi-seed Unity benchmark results are tracked separately in
   [RESULTS.md](RESULTS.md); mock runs are smoke tests only.

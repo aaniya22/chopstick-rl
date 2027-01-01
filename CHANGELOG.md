@@ -16,6 +16,7 @@ All notable changes to CHOPSTICK are recorded here. The format follows
 - Add scaled actions, warm-start checkpoint, and BC regularizer ([ac82c3f](https://github.com/darshi1337/chopstick-rl/commit/ac82c3feb0d7f696f63cad76f1e38d8196c77324))
 - Add distant buildings and coastal scenery ([b1e9fc5](https://github.com/darshi1337/chopstick-rl/commit/b1e9fc534fc5495fc6a70be228027fb012a258e4))
 - Add single-source environment contract and drift test (#13) ([d91d2d0](https://github.com/darshi1337/chopstick-rl/commit/d91d2d06f23b48e32cb02b4bef8e6aa62ad49754))
+- Add chopstick.spaces, chopstick.rewards, and chopstick.wrappers ([792a09f](https://github.com/darshi1337/chopstick-rl/commit/792a09fa87a8bf3bb5ed6c3d54fa4832b6fd23dc))
 
 ### Fixed
 
@@ -27,6 +28,12 @@ All notable changes to CHOPSTICK are recorded here. The format follows
 - Use repo-relative init_checkpoint path ([da7f963](https://github.com/darshi1337/chopstick-rl/commit/da7f9630b6f3d5e1cc427183041e332c4f90b31d))
 - Align environment contracts and Gymnasium behavior ([1ce5f61](https://github.com/darshi1337/chopstick-rl/commit/1ce5f61de386f1d0f03109c98fb0588144f40694))
 - Validate configs and verify wheel installs ([9006645](https://github.com/darshi1337/chopstick-rl/commit/9006645862854b82f6bdd71e2bc1e91f60e06f12))
+- Harden Unity batchmode runner ([e09e6f3](https://github.com/darshi1337/chopstick-rl/commit/e09e6f38501ccf194bbcc4fb3982f423da1fa59f))
+- Correct Unity test suite ([eeefa34](https://github.com/darshi1337/chopstick-rl/commit/eeefa340a6675fc1f84a2bda2cea5e5325b83772))
+- Preserve wrapper action contracts ([95aacbb](https://github.com/darshi1337/chopstick-rl/commit/95aacbb5df5e97e0ac29e071275aa035906f355c))
+- Reject boolean discrete actions and test the full grid ([97079e2](https://github.com/darshi1337/chopstick-rl/commit/97079e22d379336bb056824ffb9199c9cf27fcef))
+- Handle missing XPU and relax checkpoint assertions ([7df2d12](https://github.com/darshi1337/chopstick-rl/commit/7df2d1231a67615dda2718f2817e1d29e50a118a))
+- Harden bridge reset and numeric validation ([b5de772](https://github.com/darshi1337/chopstick-rl/commit/b5de7723dee1f4652053baf5e251010a24903e83))
 
 ### Security
 

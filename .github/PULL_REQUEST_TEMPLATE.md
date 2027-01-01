@@ -22,9 +22,9 @@ Check the boxes you actually ran. Do not mark a check you skipped.
 
 - [ ] `uv run --project python ruff check .`
 - [ ] `uv run --project python pytest python/tests -q`
-- [ ] `uv run --project python python scripts/check_csharp_syntax.py`
+- [ ] `uv run --project python python scripts/check_csharp_syntax.py` (fast C# structural preflight, not a compiler)
 - [ ] `uv run --project python python scripts/verify_setup.py`
-- [ ] Unity compiled without errors (required for C# or scene changes)
+- [ ] `scripts/check_unity.ps1` or `scripts/check_unity.sh` passed — Unity 6000.3.29f1 batchmode compile & tests (required locally for `unity/` changes; CI Unity runner is optional until a licensed self-hosted runner is attached)
 - [ ] `Training.unity` ran in Play mode and the bridge check passed (required for bridge changes)
 - [ ] `python/.venv/bin/python scripts/verify_assets.py` (required for Blender or asset changes)
 - [ ] Mock training smoke run completed (for training changes)

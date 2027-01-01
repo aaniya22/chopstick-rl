@@ -74,6 +74,16 @@ The explicit CPU PyTorch version keeps the clean environment small and avoids
 CUDA packages. The wheel contains public configs only; local remote configs are
 never packaged.
 
+## Training device selection
+
+The training CLI defaults to `--device cpu`. Selecting `--device cuda` or
+`--device xpu` on a machine where PyTorch cannot use that accelerator stops the
+run with an error before training. There is no automatic fallback. Use
+`--device cpu` or install a PyTorch build that supports your accelerator.
+The same option controls where checkpoints are loaded for `--eval` and
+`--resume`. Check `device_requested` and `device_resolved` in
+`run_metadata.json` to verify the device for a completed run.
+
 ## Remote Unity and Intel XPU
 
 Unity runs on its own machine; Python reaches it over UDP. Set
@@ -160,7 +170,7 @@ the best worker.
 | `unity/Chopstick/Assets/Scripts/Communication/` | UDP bridge and message schema | Python/Unity protocol |
 | `unity/Chopstick/Assets/Scripts/Editor/` | Scene, material and config builders | Generated Unity content |
 | `blender/rocket/`, `blender/tower/`, `blender/environment/` | Procedural Blender sources | Model geometry |
-| `scripts/` | Setup, asset, bridge and syntax checks | Developer tooling |
+| `scripts/` | Setup, asset, bridge, Unity batchmode and syntax checks | Developer tooling |
 | `docs/` | Design and contract documents | Design changes |
 | `experiments/configurations/` | Experiment manifests | Benchmark setup |
 
@@ -181,8 +191,31 @@ scene layout, change the builder and rebuild the scene.
    sends a reset and five steps over UDP.
 4. **Asset verification** (`scripts/verify_assets.py`) needs Blender. It
    re-imports each FBX and checks every texture.
-5. **C# structural check** (`scripts/check_csharp_syntax.py`) is a fast brace and
-   delimiter check. It is not a compiler. Open Unity for a real compile.
+5. **C# structural preflight** (`scripts/check_csharp_syntax.py`) is a fast
+   brace and delimiter check. It is a preflight only, not a compiler or compile
+   gate.
+6. **Unity EditMode and PlayMode tests** (`unity/Chopstick/Assets/Tests/`)
+   verify the C# physics, catch validator, observation builder, and reward
+   calculator against `docs/PHYSICS.md` and `docs/ENVIRONMENT.md`. Run them in
+   batch mode with:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\test_unity.ps1
+   ```
+
+   The cross-platform runner also performs the compile check and runs the suites:
+
+   ```bash
+   ./scripts/check_unity.sh
+   ```
+
+   On Windows:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\check_unity.ps1
+   ```
+
+   Report the Unity test results in any PR that touches C# files.
 
 Run the fast checks from the repository root:
 
@@ -267,11 +300,64 @@ steps. Do not present a mock run as a Unity result. Mock runs are smoke tests.
 ## CI and local checks
 
 CI runs the Python checks on Ubuntu with Python 3.12.14. It also runs CodeQL,
-dependency review and a secret scan. It does not run Unity or Blender.
+dependency review, workflow lint, and a secret scan. Hosted `ubuntu-latest`
+runners do not have a Unity license or Blender install.
 
-Run the Unity compile and the live bridge check locally when you touch C# or
-scenes. Run the asset check locally when you touch Blender files. State in the
-PR which local checks you ran and which you could not run.
+Run the Unity batchmode compile check and the live bridge check locally when you
+touch C# or scenes. Run the asset check locally when you touch Blender files.
+State in the PR which local checks you ran and which you could not run.
+
+### Unity batchmode runner and CI setup
+
+- **Pinned Unity version:** `6000.3.29f1` (read from
+  `unity/Chopstick/ProjectSettings/ProjectVersion.txt`).
+- **Local Windows (PowerShell):**
+
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File scripts\check_unity.ps1
+  ```
+
+- **Local Linux / macOS:**
+
+  ```bash
+  ./scripts/check_unity.sh
+  ```
+
+  Both scripts accept `-UnityPath` / `--unity-path` (or `UNITY_EDITOR_PATH`)
+  when Unity is installed outside standard Unity Hub directories, and
+  `-SkipTests` / `--skip-tests` to run only the import and C# compile check.
+  Logs and XML test results are written to `unity/Chopstick/Logs/`.
+
+- **Expected runtime:**
+  - Cold run (no `unity/Chopstick/Library/` cache): typically 3–8 minutes for
+    initial asset import, C# compilation, and tests.
+  - Warm run (`Library/` already present): typically 30–90 seconds.
+
+- **License activation for headless / self-hosted CI runners:**
+  1. Install Unity **6000.3.29f1** on the runner host (with the `self-hosted`
+     label).
+  2. Activate a Unity license on that host before enabling CI runs — either
+     sign in interactively via Unity Hub, or activate a Personal/Pro/Plus
+     license in batch mode (`Unity -batchmode -quit -nographics -serial <KEY>
+     -username <EMAIL> -password <PASSWORD>` or a `.ulf` manual activation
+     file).
+  3. Set the repository variable `UNITY_RUNNER_ENABLED=true` under **Settings >
+     Secrets and variables > Actions > Variables**.
+
+- **CI behavior and `Library/` caching:**
+  The `unity` job in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
+  is skipped while `UNITY_RUNNER_ENABLED` is unset so PRs do not queue
+  indefinitely without a runner. Once a licensed self-hosted runner is attached
+  and `UNITY_RUNNER_ENABLED=true` is set, the `unity` check should be marked
+  required in branch protection for PRs that touch `unity/`. Until then,
+  local execution via `scripts/check_unity.ps1` or `scripts/check_unity.sh` is
+  the compile gate for C# changes.
+
+  The job caches `unity/Chopstick/Library/` keyed by `runner.os`,
+  `ProjectVersion.txt`, and `Packages/packages-lock.json` so incompatible
+  caches are never reused across Unity upgrades or package changes, and always
+  uploads `unity/Chopstick/Logs/` as an artifact (`unity-check-logs-<os>`) so
+  compiler output is attached on failure.
 
 ## Repository automation
 

@@ -106,7 +106,10 @@ same environment.
    ```
 
 Use `use_unity=False` only for fast mock smoke tests. It exercises the API and
-training loop, but it is not the authoritative Unity physics backend. See the
+training loop, but it is not the authoritative Unity physics backend. For
+convenience, `chopstick.spaces`, `chopstick.rewards`, and `chopstick.wrappers`
+provide space constructors, reward breakdown helpers, and Gymnasium wrappers
+(such as `ClipContinuousAction` and `EpisodeMetricsWrapper`). See the
 [API guide](docs/API.md), [environment contract](docs/ENVIRONMENT.md), and
 [custom-agent example](python/examples/custom_agent.py) for the complete
 contract.
@@ -202,6 +205,6 @@ Thanks to everyone who has contributed.
 
 <!-- contributors:start -->
 <p>
-  <a href="https://github.com/darshi1337"><img src="https://github.com/darshi1337.png?size=100" width="50" alt="darshi1337" /></a> <a href="https://github.com/Ronitkapar"><img src="https://github.com/Ronitkapar.png?size=100" width="50" alt="Ronitkapar" /></a> <a href="https://github.com/ghanenxra"><img src="https://github.com/ghanenxra.png?size=100" width="50" alt="ghanenxra" /></a>
+  <a href="https://github.com/darshi1337"><img src="https://github.com/darshi1337.png?size=100" width="50" alt="darshi1337" /></a> <a href="https://github.com/AArohan950"><img src="https://github.com/AArohan950.png?size=100" width="50" alt="AArohan950" /></a> <a href="https://github.com/Ronitkapar"><img src="https://github.com/Ronitkapar.png?size=100" width="50" alt="Ronitkapar" /></a> <a href="https://github.com/Abhyoday-001"><img src="https://github.com/Abhyoday-001.png?size=100" width="50" alt="Abhyoday-001" /></a> <a href="https://github.com/ghanenxra"><img src="https://github.com/ghanenxra.png?size=100" width="50" alt="ghanenxra" /></a> <a href="https://github.com/vaibhav-0x"><img src="https://github.com/vaibhav-0x.png?size=100" width="50" alt="vaibhav-0x" /></a> <a href="https://github.com/Rishankgupta08"><img src="https://github.com/Rishankgupta08.png?size=100" width="50" alt="Rishankgupta08" /></a>
 </p>
 <!-- contributors:end -->
