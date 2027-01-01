@@ -13,7 +13,6 @@ import argparse
 import hashlib
 import json
 import platform
-import secrets
 import subprocess
 import sys
 import time
@@ -26,7 +25,6 @@ import numpy as np
 import pandas as pd
 import torch
 import yaml
-from torch.utils.tensorboard import SummaryWriter
 
 from chopstick_rl.algorithms.alphazero import AlphaZeroAgent
 from chopstick_rl.algorithms.base import BaseAgent
@@ -47,6 +45,7 @@ from chopstick_rl.utilities.artifacts import (
     check_artifact_paths,
     resolve_root,
 )
+from chopstick_rl.utilities.event_log import ScalarLog
 
 AGENTS: dict[str, type[BaseAgent]] = {
     "dqn": DQNAgent,
@@ -319,7 +318,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         )
 
     env: ChopstickEnv | None = None
-    writer: SummaryWriter | None = None
+    writer: ScalarLog | None = None
     try:
         env = make_env(config, args.use_mock, max_steps=max_steps)
         obs_shape = env.observation_space.shape
@@ -362,10 +361,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 }
             )
         else:
-            # An unpredictable event file name cannot land on a planted link.
-            writer = SummaryWriter(
-                log_dir=str(log_dir), filename_suffix=f".{secrets.token_hex(8)}"
-            )
+            writer = ScalarLog(log_dir)
             for episode in range(episodes):
                 episode_seed = int(args.seed) + episode
                 stats = agent.run_episode(

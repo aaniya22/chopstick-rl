@@ -6,8 +6,9 @@ import os
 import socket
 import sys
 import tempfile
-import time
+from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -15,12 +16,14 @@ from chopstick_rl.algorithms.ppo import PPOAgent
 from chopstick_rl.evaluation.compare import COMPARISON_FILES, compare_runs
 from chopstick_rl.training.train import CHECKPOINT_FILE, RUN_FILES, build_parser, run
 from chopstick_rl.training.workers import WorkerSpec, validate_worker_specs
+from chopstick_rl.utilities import event_log
 from chopstick_rl.utilities.artifacts import (
     UnsafeArtifactPathError,
     atomic_write,
     check_artifact_paths,
 )
 from chopstick_rl.visualization.plots import plot_summary
+from tensorboard.backend.event_processing.event_file_loader import EventFileLoader
 
 ROOT = Path(__file__).resolve().parents[3]
 ORIGINAL = "do not touch"
@@ -220,20 +223,35 @@ def test_plots_reject_a_symlinked_parent(tmp_path: Path, outside: Path) -> None:
     assert _snapshot(tmp_path) == before
 
 
-def test_planted_event_file_links_are_not_written(
-    tmp_path: Path, outside: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("link", [os.symlink, os.link])
+def test_link_at_the_exact_event_file_name_is_refused(
+    tmp_path: Path,
+    outside: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    link: Callable[[Path, Path], None],
 ) -> None:
     logs = tmp_path / "logs"
     logs.mkdir()
-    monkeypatch.setattr(time, "time", lambda: 1_000_000_000.0)
-    prefix = f"events.out.tfevents.1000000000.{socket.gethostname()}.{os.getpid()}"
-    for uid in range(200):  # the writer numbers its files within a process
-        (logs / f"{prefix}.{uid}").symlink_to(outside / "victim")
+    # Fix every part of the generated name, then plant a link exactly there.
+    monkeypatch.setattr(event_log, "time", SimpleNamespace(time=lambda: 1_000_000_000.0))
+    monkeypatch.setattr(event_log, "secrets", SimpleNamespace(token_hex=lambda _: "known"))
+    name = f"events.out.tfevents.1000000000.{socket.gethostname()}.{os.getpid()}.known"
+    link(outside / "victim", logs / name)
 
-    _train(tmp_path / "run", "--log-dir", str(logs))
+    with pytest.raises(UnsafeArtifactPathError, match=name):
+        _train(tmp_path / "run", "--log-dir", str(logs))
 
     assert (outside / "victim").read_text() == ORIGINAL
-    assert any(path.is_file() and not path.is_symlink() for path in logs.iterdir())
+
+
+def test_event_file_is_readable_by_tensorboard(tmp_path: Path) -> None:
+    _train(tmp_path / "run")
+
+    (path,) = (tmp_path / "run" / "tensorboard").iterdir()
+    events = list(EventFileLoader(str(path)).Load())
+    assert events[0].file_version == "brain.Event:2"
+    tags = {value.tag for event in events for value in event.summary.value}
+    assert {"episode/reward", "episode/loss", "steps/real"} <= tags
 
 
 def test_failed_write_keeps_the_old_file(tmp_path: Path) -> None:
