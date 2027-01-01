@@ -102,6 +102,33 @@ experiments/results/<algorithm>_seed<N>/
 └── summary.json
 ```
 
+### Where artifacts may be written
+
+`--output-dir` and `--log-dir` (and `compare --output-dir`) choose the approved
+directory. It may be absolute, relative, use `..`, sit outside the repository, or
+be a symlink, for example to a larger disk. `--log-dir` may point outside
+`--output-dir`, but it may not be the output directory itself, `checkpoints/`
+or anything inside it, or a run artifact file.
+
+TensorBoard event files are created exclusively under a new name, so a symlink or
+hard link already in the log directory is never written through. A run fails if
+the name it picked is taken.
+
+`BaseAgent.save()` and the plot functions have no approved directory, so they
+reject a symlink anywhere in the destination path. Resolve the path first if you
+call them on a symlinked directory (on macOS this includes `/tmp`).
+
+Inside that directory the tools do not follow symlinks. A run stops before
+creating or changing anything if `checkpoints/`, the default `tensorboard/` or
+an artifact file is a symlink, or if a path has the wrong type (a file where a
+directory is needed, or the reverse). Existing artifact files are still
+overwritten, but they are replaced atomically, so another hard link to the old
+file keeps its contents. `--eval` only reads the checkpoint, so `latest.pt` may
+be a symlink there.
+
+These checks do not protect a directory that another user can modify while a run
+is in progress. On a shared machine, use a directory only you can write to.
+
 `run_metadata.json` records the resolved-config SHA-256, start/finish times,
 wall-clock duration, Python/platform versions, package versions, requested and
 resolved device, Unity/mock mode, git commit/branch/dirty flag (when available),
