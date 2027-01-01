@@ -328,3 +328,8 @@ def load_config(path: str | Path) -> dict[str, Any]:
             merged[key] = value
     _validate_config(merged, str(config_path))
     return merged
+
+
+def validate_config(config: Any, source: str) -> None:
+    """Check section names, keys, value types and ranges of a config mapping."""
+    _validate_config(config, source)

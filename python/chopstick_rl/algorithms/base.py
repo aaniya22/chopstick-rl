@@ -9,6 +9,8 @@ from typing import Any
 import numpy as np
 import torch
 
+from chopstick_rl.utilities.artifacts import atomic_write
+
 
 class BaseAgent(abc.ABC):
     """Every algorithm exposes the same three operations to the trainer.
@@ -157,17 +159,15 @@ class BaseAgent(abc.ABC):
 
     def save(self, path: str | Path) -> None:
         """Write a checkpoint."""
-        destination = Path(path)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        torch.save(
-            {
-                "algorithm": self.name,
-                "networks": self.networks_state(),
-                "total_steps": self.total_steps,
-                "episodes": self.episodes,
-            },
-            destination,
-        )
+        state = {
+            "algorithm": self.name,
+            "networks": self.networks_state(),
+            "total_steps": self.total_steps,
+            "episodes": self.episodes,
+        }
+        # A file object keeps the archive name stable despite the temporary path.
+        with atomic_write(path) as temporary, temporary.open("wb") as stream:
+            torch.save(state, stream)
 
     def load(self, path: str | Path) -> None:
         """Read a checkpoint and reject a mismatched algorithm."""

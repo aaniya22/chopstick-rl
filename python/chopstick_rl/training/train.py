@@ -25,7 +25,6 @@ import numpy as np
 import pandas as pd
 import torch
 import yaml
-from torch.utils.tensorboard import SummaryWriter
 
 from chopstick_rl.algorithms.alphazero import AlphaZeroAgent
 from chopstick_rl.algorithms.base import BaseAgent
@@ -41,6 +40,13 @@ from chopstick_rl.environment.mock_unity import MockUnityBridge
 from chopstick_rl.environment.unity_bridge import ACTION_SIZE
 from chopstick_rl.evaluation.verify_run import write_manifest
 from chopstick_rl.training.config import load_config
+from chopstick_rl.utilities.artifacts import (
+    UnsafeArtifactPathError,
+    atomic_write,
+    check_artifact_paths,
+    resolve_root,
+)
+from chopstick_rl.utilities.event_log import ScalarLog
 
 AGENTS: dict[str, type[BaseAgent]] = {
     "dqn": DQNAgent,
@@ -250,6 +256,31 @@ def evaluate_agent(
     return data, result
 
 
+RUN_FILES = ("config.yaml", "episodes.csv", "summary.json", "run_metadata.json")
+CHECKPOINT_FILE = "checkpoints/latest.pt"
+
+
+def check_run_paths(args: argparse.Namespace) -> tuple[Path, Path]:
+    """Return the output and log directories after validating every write."""
+    files = list(RUN_FILES)
+    directories: list[str] = []
+    if not args.eval:
+        files.append(CHECKPOINT_FILE)
+        directories.append("checkpoints")
+        if not args.log_dir:
+            directories.append("tensorboard")
+    output = check_artifact_paths(args.output_dir, files=files, directories=directories)
+    if not args.log_dir:
+        return output, output / "tensorboard"
+    log_dir = resolve_root(args.log_dir)
+    if log_dir == output:
+        raise UnsafeArtifactPathError("--log-dir collides with --output-dir")
+    for name in (*RUN_FILES, "checkpoints"):
+        if log_dir == output / name or output / name in log_dir.parents:
+            raise UnsafeArtifactPathError(f"--log-dir collides with the run artifact {name}")
+    return output, log_dir
+
+
 def run(args: argparse.Namespace) -> dict[str, Any]:
     """Execute a training or evaluation run and write its artifacts."""
     started_at = utc_now()
@@ -279,16 +310,16 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         raise ValueError("--checkpoint-every must be positive")
     config["experiment"]["checkpoint_every_episodes"] = checkpoint_every
 
-    output = Path(args.output_dir)
+    output, log_dir = check_run_paths(args)
     output.mkdir(parents=True, exist_ok=True)
-    log_dir = Path(args.log_dir) if args.log_dir else output / "tensorboard"
     run_hash = config_hash(config)
-    (output / "config.yaml").write_text(
-        yaml.safe_dump(_json_safe(config), sort_keys=False), encoding="utf-8"
-    )
+    with atomic_write(output / "config.yaml") as temporary:
+        temporary.write_text(
+            yaml.safe_dump(_json_safe(config), sort_keys=False), encoding="utf-8"
+        )
 
     env: ChopstickEnv | None = None
-    writer: SummaryWriter | None = None
+    writer: ScalarLog | None = None
     try:
         env = make_env(config, args.use_mock, max_steps=max_steps)
         obs_shape = env.observation_space.shape
@@ -298,7 +329,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         agent = make_agent(args.algorithm, observation_dim, config, args.device)
         validate_agent_environment(args.algorithm, agent, env)
 
-        checkpoint_path = output / "checkpoints" / "latest.pt"
+        checkpoint_path = output / CHECKPOINT_FILE
         if args.resume and not checkpoint_path.is_file():
             raise FileNotFoundError(f"--resume requested but {checkpoint_path} is missing")
         if args.eval and not checkpoint_path.is_file():
@@ -331,7 +362,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 }
             )
         else:
-            writer = SummaryWriter(log_dir=str(log_dir))
+            writer = ScalarLog(log_dir)
             for episode in range(episodes):
                 episode_seed = int(args.seed) + episode
                 stats = agent.run_episode(
@@ -392,10 +423,12 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 "elapsed_seconds": float(elapsed),
             }
         )
-        data.to_csv(output / "episodes.csv", index=False)
-        (output / "summary.json").write_text(
-            json.dumps(_json_safe(summary), indent=2), encoding="utf-8"
-        )
+        with atomic_write(output / "episodes.csv") as temporary:
+            data.to_csv(temporary, index=False)
+        with atomic_write(output / "summary.json") as temporary:
+            temporary.write_text(
+                json.dumps(_json_safe(summary), indent=2), encoding="utf-8"
+            )
         metadata = {
             "algorithm": args.algorithm,
             "mode": "eval" if args.eval else "train",
@@ -409,9 +442,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "device_resolved": str(agent.device),
             "config_path": str(Path(args.config).resolve()),
             "config_hash": run_hash,
-            "resolved_config": str((output / "config.yaml").resolve()),
-            "output_dir": str(output.resolve()),
-            "log_dir": str(log_dir.resolve()),
+            "resolved_config": str(output / "config.yaml"),
+            "output_dir": str(output),
+            "log_dir": str(log_dir),
             "started_at": started_at,
             "finished_at": finished_at,
             "elapsed_seconds": float(elapsed),

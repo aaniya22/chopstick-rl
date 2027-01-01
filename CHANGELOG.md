@@ -17,6 +17,8 @@ All notable changes to CHOPSTICK are recorded here. The format follows
 - Add distant buildings and coastal scenery ([b1e9fc5](https://github.com/darshi1337/chopstick-rl/commit/b1e9fc534fc5495fc6a70be228027fb012a258e4))
 - Add single-source environment contract and drift test (#13) ([d91d2d0](https://github.com/darshi1337/chopstick-rl/commit/d91d2d06f23b48e32cb02b4bef8e6aa62ad49754))
 - Add chopstick.spaces, chopstick.rewards, and chopstick.wrappers ([792a09f](https://github.com/darshi1337/chopstick-rl/commit/792a09fa87a8bf3bb5ed6c3d54fa4832b6fd23dc))
+- Add a reproducible hyperparameter sweep runner ([6e98161](https://github.com/darshi1337/chopstick-rl/commit/6e981619ac0a4b1afcf6857b83105d4837812efd))
+- Add a machine-readable bridge protocol schema (#135) ([61096af](https://github.com/darshi1337/chopstick-rl/commit/61096af67b80c2dfc27e69c3b1f6255cdea38bfc))
 
 ### Fixed
 
@@ -31,13 +33,17 @@ All notable changes to CHOPSTICK are recorded here. The format follows
 - Harden Unity batchmode runner ([e09e6f3](https://github.com/darshi1337/chopstick-rl/commit/e09e6f38501ccf194bbcc4fb3982f423da1fa59f))
 - Correct Unity test suite ([eeefa34](https://github.com/darshi1337/chopstick-rl/commit/eeefa340a6675fc1f84a2bda2cea5e5325b83772))
 - Preserve wrapper action contracts ([95aacbb](https://github.com/darshi1337/chopstick-rl/commit/95aacbb5df5e97e0ac29e071275aa035906f355c))
-- Reject boolean discrete actions and test the full grid ([97079e2](https://github.com/darshi1337/chopstick-rl/commit/97079e22d379336bb056824ffb9199c9cf27fcef))
 - Handle missing XPU and relax checkpoint assertions ([7df2d12](https://github.com/darshi1337/chopstick-rl/commit/7df2d1231a67615dda2718f2817e1d29e50a118a))
 - Harden bridge reset and numeric validation ([b5de772](https://github.com/darshi1337/chopstick-rl/commit/b5de7723dee1f4652053baf5e251010a24903e83))
+- Reject boolean discrete actions and test the full grid ([97079e2](https://github.com/darshi1337/chopstick-rl/commit/97079e22d379336bb056824ffb9199c9cf27fcef))
+- Keep the sweep going when a run raises or hangs ([f66c225](https://github.com/darshi1337/chopstick-rl/commit/f66c225769b6c7244e6ceda3221c6483724fe53a))
 
 ### Security
 
 - Support Python 3.11-3.12 and upgrade filelock and pillow (#6) ([fcd9632](https://github.com/darshi1337/chopstick-rl/commit/fcd9632ebf26bde9b3a73d118bf7788c8e3e3b9f))
+- Keep run artifacts inside the chosen directory ([84efb2c](https://github.com/darshi1337/chopstick-rl/commit/84efb2cf7bd3c6842513c2dfe2c9578986a67be5))
+- Check parent paths, log dir collisions and event files ([677d354](https://github.com/darshi1337/chopstick-rl/commit/677d3544299a62858df76cc4a42e498055dd9458))
+- Create TensorBoard event files exclusively ([7442b73](https://github.com/darshi1337/chopstick-rl/commit/7442b7380b68ddf12ba4ad7e0748ced2f71a0bf8))
 
 ## [0.1.0] - 2026-12-06
 

@@ -118,7 +118,8 @@ def validate_worker_specs(specs: Sequence[WorkerSpec]) -> None:
             )
         seeds.add(spec.seed)
 
-        output = str(Path(spec.output_dir))
+        # Resolved, so "a/../b" and symlink aliases of one directory also collide.
+        output = str(Path(spec.output_dir).resolve())
         if output in output_dirs:
             raise ValueError(
                 f"duplicate output directory for worker {spec.worker_id}: {output}"

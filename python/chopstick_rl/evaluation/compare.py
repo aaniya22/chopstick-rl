@@ -31,6 +31,16 @@ from chopstick_rl.visualization.plots import (
     plot_summary,
 )
 
+COMPARISON_FILES = (
+    "comparison_episodes.csv",
+    "comparison_summary.csv",
+    "comparison_summary.json",
+    "reward_vs_steps.png",
+    "success_vs_steps.png",
+    "catch_accuracy.png",
+    "algorithm_summary.png",
+)
+
 
 def run_pid_baseline(
     *,
@@ -112,8 +122,10 @@ def compare_runs(
     summary = summarize(episodes)
     episodes_path = output / "comparison_episodes.csv"
     summary_path = output / "comparison_summary.csv"
-    episodes.to_csv(episodes_path, index=False)
-    summary.to_csv(summary_path, index=False)
+    with atomic_write(episodes_path) as temporary:
+        episodes.to_csv(temporary, index=False)
+    with atomic_write(summary_path) as temporary:
+        summary.to_csv(temporary, index=False)
 
     plot_paths = {
         "reward": plot_reward_curves(episodes, output, band=curve_band),
@@ -138,7 +150,8 @@ def compare_runs(
         "plots": {name: str(path) for name, path in plot_paths.items()},
     }
     report_path = output / "comparison_summary.json"
-    report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    with atomic_write(report_path) as temporary:
+        temporary.write_text(json.dumps(report, indent=2), encoding="utf-8")
     return {
         "episodes": episodes_path,
         "summary": summary_path,
