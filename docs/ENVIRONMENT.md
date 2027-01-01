@@ -304,3 +304,31 @@ multi-seed benchmark evidence required by [RESULTS.md](RESULTS.md).
 6. Success is only possible through the catch validator; touching the tower
    elsewhere never yields `catch_success=True`.
 7. A seeded reset reproduces the same initial observation and wind.
+
+### Tested limits and remaining transport risks
+
+`python/tests/integration/test_bridge_robustness.py` exercises malformed and
+boundary UDP inputs against both `UnityBridge` (client) and `MockUnityServer`
+(server) over loopback sockets with bounded timeouts:
+
+- **Tested limits (client and mock server):**
+  - Invalid UTF-8 sequences, empty payloads, truncated JSON, and non-object JSON
+    (`null`, numbers, arrays, strings).
+  - Wrong field types and non-finite numbers (`bool` masquerading as `int`,
+    wrong `action` or `observation` lengths, `NaN`/`Inf`, non-boolean flags).
+  - Oversized datagrams exceeding `max_datagram_bytes` (default `65535` bytes,
+    and smaller configured limits) and near-64 KiB UDP payloads.
+  - Duplicate packets and stale `episode_id`/`step_index` requests (including
+    reset sequencing) or responses, verifying bounded `{"error": ...}` replies
+    or `BridgeProtocolError` without advancing simulation state.
+- **Remaining transport risks:**
+  - **Unity C# bridge parity:** `ChopstickBridge.cs` drops malformed or stale
+    packets in `ListenLoop`/`ProcessIncoming` with a warning instead of
+    returning a structured error response, and binds `new UdpClient(port)` to
+    all interfaces without authentication until #14 and #36 are implemented.
+  - **Unauthenticated UDP:** Packets on loopback or a local network have no
+    origin authentication or encryption; an attacker on the same host or network
+    can spoof resets or drop/delay packets.
+  - **Single-packet assumption:** UDP provides no ordering or delivery
+    guarantees beyond `episode_id`/`step_index` checks; packet loss surfaces as
+    `BridgeTimeoutError` rather than automatic retransmission.
