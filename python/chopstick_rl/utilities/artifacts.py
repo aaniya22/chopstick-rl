@@ -3,7 +3,8 @@
 The directory given by the user (``--output-dir``, ``--log-dir``) is the approved
 root. It may be absolute, relative, outside the repository or itself a symlink.
 Nothing *below* the root may be a symlink, and files are replaced atomically so a
-write never goes through an existing symlink or hard link.
+write never goes through an existing symlink or hard link. ``atomic_write`` has no
+root, so it accepts no symlink anywhere in the path: pass it resolved paths.
 """
 
 from __future__ import annotations
@@ -77,12 +78,15 @@ def check_artifact_paths(
 def atomic_write(destination: str | Path) -> Iterator[Path]:
     """Yield a new temporary file that replaces ``destination`` on success.
 
-    A symlink at ``destination`` is rejected. An existing regular file is
-    replaced rather than rewritten, so other hard links to it are not modified.
+    A symlink at ``destination`` or in any of its parent directories is rejected
+    before missing parents are created. An existing regular file is replaced
+    rather than rewritten, so other hard links to it are not modified.
     """
     target = Path(destination)
-    if target.is_symlink():
-        raise UnsafeArtifactPathError(f"refusing to write through symlink: {target}")
+    for candidate in (target.absolute(), *target.absolute().parents):
+        if candidate.is_symlink():
+            raise UnsafeArtifactPathError(f"refusing to write through symlink: {candidate}")
+    target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(f".{secrets.token_hex(8)}.tmp")
     # O_EXCL never opens an existing file or link; 0o666 leaves the umask in charge.
     os.close(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666))

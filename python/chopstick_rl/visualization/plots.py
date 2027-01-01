@@ -22,7 +22,6 @@ _BAND_LABELS: dict[str, str] = {
 
 
 def _save(figure: plt.Figure, path: Path) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
     figure.tight_layout()
     with atomic_write(path) as temporary:
         figure.savefig(temporary, dpi=150, format="png")

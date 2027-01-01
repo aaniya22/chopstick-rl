@@ -159,8 +159,6 @@ class BaseAgent(abc.ABC):
 
     def save(self, path: str | Path) -> None:
         """Write a checkpoint."""
-        destination = Path(path)
-        destination.parent.mkdir(parents=True, exist_ok=True)
         state = {
             "algorithm": self.name,
             "networks": self.networks_state(),
@@ -168,7 +166,7 @@ class BaseAgent(abc.ABC):
             "episodes": self.episodes,
         }
         # A file object keeps the archive name stable despite the temporary path.
-        with atomic_write(destination) as temporary, temporary.open("wb") as stream:
+        with atomic_write(path) as temporary, temporary.open("wb") as stream:
             torch.save(state, stream)
 
     def load(self, path: str | Path) -> None:

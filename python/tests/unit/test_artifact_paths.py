@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import os
+import socket
 import sys
 import tempfile
+import time
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from chopstick_rl.algorithms.ppo import PPOAgent
 from chopstick_rl.evaluation.compare import COMPARISON_FILES, compare_runs
@@ -17,6 +20,7 @@ from chopstick_rl.utilities.artifacts import (
     atomic_write,
     check_artifact_paths,
 )
+from chopstick_rl.visualization.plots import plot_summary
 
 ROOT = Path(__file__).resolve().parents[3]
 ORIGINAL = "do not touch"
@@ -145,7 +149,9 @@ def test_dot_dot_after_a_missing_directory_is_still_checked(
     assert (outside / "victim").read_text() == ORIGINAL
 
 
-@pytest.mark.parametrize("name", ["summary.json", "checkpoints/latest.pt/tb"])
+@pytest.mark.parametrize(
+    "name", ["", "summary.json", "checkpoints", "checkpoints/latest.pt/tb"]
+)
 def test_log_dir_cannot_collide_with_an_artifact(tmp_path: Path, name: str) -> None:
     output = tmp_path / "run"
     with pytest.raises(UnsafeArtifactPathError, match="collides"):
@@ -192,6 +198,42 @@ def test_save_does_not_follow_symlinks_or_hard_links(tmp_path: Path, outside: Pa
 
     agent.load(tmp_path / "hard.pt")
     assert (outside / "victim").read_text() == ORIGINAL
+
+
+@pytest.mark.parametrize("name", ["link/model.pt", "link/new/model.pt", "link/../model.pt"])
+def test_save_rejects_symlinked_parents(tmp_path: Path, outside: Path, name: str) -> None:
+    (tmp_path / "link").symlink_to(outside, target_is_directory=True)
+    before = _snapshot(tmp_path)
+
+    with pytest.raises(UnsafeArtifactPathError, match="symlink"):
+        PPOAgent(36, {"hidden_sizes": (8, 8)}).save(tmp_path / name)
+
+    assert _snapshot(tmp_path) == before
+
+
+def test_plots_reject_a_symlinked_parent(tmp_path: Path, outside: Path) -> None:
+    (tmp_path / "link").symlink_to(outside, target_is_directory=True)
+    before = _snapshot(tmp_path)
+    with pytest.raises(UnsafeArtifactPathError, match="symlink"):
+        plot_summary(pd.DataFrame(), tmp_path / "link" / "plots")
+
+    assert _snapshot(tmp_path) == before
+
+
+def test_planted_event_file_links_are_not_written(
+    tmp_path: Path, outside: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    monkeypatch.setattr(time, "time", lambda: 1_000_000_000.0)
+    prefix = f"events.out.tfevents.1000000000.{socket.gethostname()}.{os.getpid()}"
+    for uid in range(200):  # the writer numbers its files within a process
+        (logs / f"{prefix}.{uid}").symlink_to(outside / "victim")
+
+    _train(tmp_path / "run", "--log-dir", str(logs))
+
+    assert (outside / "victim").read_text() == ORIGINAL
+    assert any(path.is_file() and not path.is_symlink() for path in logs.iterdir())
 
 
 def test_failed_write_keeps_the_old_file(tmp_path: Path) -> None:

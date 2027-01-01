@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import json
 import platform
+import secrets
 import subprocess
 import sys
 import time
@@ -272,7 +273,9 @@ def check_run_paths(args: argparse.Namespace) -> tuple[Path, Path]:
     if not args.log_dir:
         return output, output / "tensorboard"
     log_dir = resolve_root(args.log_dir)
-    for name in (*RUN_FILES, CHECKPOINT_FILE):
+    if log_dir == output:
+        raise UnsafeArtifactPathError("--log-dir collides with --output-dir")
+    for name in (*RUN_FILES, "checkpoints"):
         if log_dir == output / name or output / name in log_dir.parents:
             raise UnsafeArtifactPathError(f"--log-dir collides with the run artifact {name}")
     return output, log_dir
@@ -359,7 +362,10 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 }
             )
         else:
-            writer = SummaryWriter(log_dir=str(log_dir))
+            # An unpredictable event file name cannot land on a planted link.
+            writer = SummaryWriter(
+                log_dir=str(log_dir), filename_suffix=f".{secrets.token_hex(8)}"
+            )
             for episode in range(episodes):
                 episode_seed = int(args.seed) + episode
                 stats = agent.run_episode(

@@ -107,7 +107,15 @@ experiments/results/<algorithm>_seed<N>/
 `--output-dir` and `--log-dir` (and `compare --output-dir`) choose the approved
 directory. It may be absolute, relative, use `..`, sit outside the repository, or
 be a symlink, for example to a larger disk. `--log-dir` may point outside
-`--output-dir`.
+`--output-dir`, but it may not be the output directory itself, `checkpoints/`
+or anything inside it, or a run artifact file.
+
+TensorBoard event files get a random suffix, so a symlink or hard link already
+in the log directory is never written through.
+
+`BaseAgent.save()` and the plot functions have no approved directory, so they
+reject a symlink anywhere in the destination path. Resolve the path first if you
+call them on a symlinked directory (on macOS this includes `/tmp`).
 
 Inside that directory the tools do not follow symlinks. A run stops before
 creating or changing anything if `checkpoints/`, the default `tensorboard/` or
